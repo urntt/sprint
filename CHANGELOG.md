@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [1.1.0+26.3] - 2026-12-03
+
 ### Added
 
 - Add **Sprint Control**, a main toggle with its own key binding, unbound by default. The features only work while it is on.
