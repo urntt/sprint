@@ -7,6 +7,7 @@
 	"entrypoints": {
 		"fabric-client-gametest": [
 			"com.urntt.sprint.gametest.SprintLogicGameTest",
+			"com.urntt.sprint.gametest.SprintConfigScreenGameTest",
 			"com.urntt.sprint.gametest.SprintClientGameTest",
 			"com.urntt.sprint.gametest.SprintMultiplayerGameTest"
 		]

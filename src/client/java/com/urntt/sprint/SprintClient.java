@@ -3,6 +3,7 @@ package com.urntt.sprint;
 import com.mojang.blaze3d.platform.InputConstants;
 import com.urntt.sprint.config.SprintConfig;
 import com.urntt.sprint.config.SprintConfigScreen;
+import com.urntt.sprint.config.Toggle;
 import java.util.EnumMap;
 import java.util.Map;
 import net.fabricmc.api.ClientModInitializer;
@@ -19,8 +20,10 @@ public final class SprintClient implements ClientModInitializer {
 	public static final String MOD_ID = "sprint";
 	public static final String OPEN_SETTINGS_KEY_NAME = "key." + MOD_ID + ".open_settings";
 
-	/** Action bar message shown when a toggle key is pressed on a server the multiplayer rules rule out. */
+	/** Action bar message shown when the main toggle key is pressed on a server the multiplayer rules rule out. */
 	public static final Component BLOCKED_MESSAGE = Component.translatable("message." + MOD_ID + ".blocked");
+	/** Action bar message shown when a toggle key is pressed while disabled mode is selected. */
+	public static final Component UNAVAILABLE_MESSAGE = Component.translatable("message." + MOD_ID + ".unavailable");
 
 	private static SprintConfig config;
 	private static SprintController controller;
@@ -28,25 +31,25 @@ public final class SprintClient implements ClientModInitializer {
 	@Override
 	public void onInitializeClient() {
 		config = SprintConfig.load(SprintConfig.defaultPath());
-		controller = new SprintController(config);
+		controller = new SprintController(config::effective, config::editable);
 
 		KeyMapping.Category category = KeyMapping.Category.register(Identifier.fromNamespaceAndPath(MOD_ID, "general"));
-		Map<Feature, KeyMapping> toggleKeys = new EnumMap<>(Feature.class);
-		for (Feature feature : Feature.values()) {
-			toggleKeys.put(feature, KeyMappingHelper.registerKeyMapping(
-					new KeyMapping(feature.toggleKeyName(), InputConstants.UNKNOWN.getValue(), category)));
+		Map<Toggle, KeyMapping> toggleKeys = new EnumMap<>(Toggle.class);
+		for (Toggle toggle : Toggle.values()) {
+			toggleKeys.put(toggle, KeyMappingHelper.registerKeyMapping(
+					new KeyMapping(toggle.keyMappingName(), InputConstants.UNKNOWN.getValue(), category)));
 		}
 		KeyMapping openSettingsKey = KeyMappingHelper.registerKeyMapping(
 				new KeyMapping(OPEN_SETTINGS_KEY_NAME, InputConstants.UNKNOWN.getValue(), category));
 
 		ClientTickEvents.END_CLIENT_TICK.register(client -> {
-			toggleKeys.forEach((feature, key) -> {
+			toggleKeys.forEach((toggle, key) -> {
 				while (key.consumeClick()) {
-					toggle(client, feature);
+					toggle(client, toggle);
 				}
 			});
 			while (openSettingsKey.consumeClick()) {
-				client.gui.setScreen(new SprintConfigScreen(client.gui.screen()));
+				SprintConfigScreen.open(client);
 			}
 		});
 
@@ -63,17 +66,18 @@ public final class SprintClient implements ClientModInitializer {
 		return controller;
 	}
 
-	private static void toggle(final Minecraft client, final Feature feature) {
-		SprintController.ToggleResult result = controller.toggle(feature);
-		if (client.player == null) {
-			return;
-		}
-
-		Component message = switch (result) {
-			case ENABLED -> CommonComponents.optionStatus(feature.displayName(), true);
-			case DISABLED -> CommonComponents.optionStatus(feature.displayName(), false);
+	/**
+	 * Flips {@code toggle} in the settings of the configuration mode and shows the outcome on the action bar.
+	 */
+	private static void toggle(final Minecraft client, final Toggle toggle) {
+		Component message = switch (controller.toggle(toggle)) {
+			case ON -> CommonComponents.optionStatus(toggle.caption(), true);
+			case OFF -> CommonComponents.optionStatus(toggle.caption(), false);
 			case BLOCKED -> BLOCKED_MESSAGE;
+			case UNAVAILABLE -> UNAVAILABLE_MESSAGE;
 		};
-		client.player.sendOverlayMessage(message);
+		if (client.player != null) {
+			client.player.sendOverlayMessage(message);
+		}
 	}
 }

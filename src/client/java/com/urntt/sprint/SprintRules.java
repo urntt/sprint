@@ -1,5 +1,6 @@
 package com.urntt.sprint;
 
+import com.urntt.sprint.config.Toggle;
 import net.minecraft.client.player.ClientInput;
 
 /**
@@ -11,7 +12,7 @@ public final class SprintRules {
 	private SprintRules() {
 	}
 
-	public static boolean isActive(final Feature feature) {
+	public static boolean isActive(final Toggle feature) {
 		return SprintClient.controller().isActive(feature);
 	}
 
@@ -21,7 +22,7 @@ public final class SprintRules {
 	 * changes, rejoining a world, and restarting the game.
 	 */
 	public static boolean isSprintKeyDown(final boolean keyDown) {
-		return keyDown || isActive(Feature.FORCE_SPRINT);
+		return keyDown || isActive(Toggle.FORCE_SPRINT);
 	}
 
 	/**
@@ -29,7 +30,7 @@ public final class SprintRules {
 	 * component: any other direction with omnidirectional sprint, and no input at all with sprint in place.
 	 */
 	public static boolean allowsNonForwardSprint(final ClientInput input) {
-		return isMoving(input) ? isActive(Feature.OMNIDIRECTIONAL) : isActive(Feature.SPRINT_IN_PLACE);
+		return isMoving(input) ? isActive(Toggle.OMNIDIRECTIONAL) : isActive(Toggle.SPRINT_IN_PLACE);
 	}
 
 	/** Same test as vanilla's private {@code LocalPlayer.isMoving()}. */

@@ -1,9 +1,9 @@
 package com.urntt.sprint.gametest;
 
 import com.mojang.blaze3d.platform.InputConstants;
-import com.urntt.sprint.Feature;
 import com.urntt.sprint.SprintClient;
 import com.urntt.sprint.config.SprintConfig;
+import com.urntt.sprint.config.Toggle;
 import java.util.List;
 import java.util.Objects;
 import java.util.function.Consumer;
@@ -59,11 +59,11 @@ final class GameTestSupport {
 	}
 
 	/**
-	 * Presses the toggle key of {@code feature}, bound only for this press so that the six toggle keys never share a
-	 * key, and waits for the toggle to be handled.
+	 * Presses the toggle key of {@code toggle}, bound only for this press so that the toggle keys never share a key,
+	 * and waits for the toggle to be handled.
 	 */
-	static void pressToggleKey(final ClientGameTestContext context, final Feature feature) {
-		KeyMapping key = bindKey(context, feature.toggleKeyName(), TEST_KEY);
+	static void pressToggleKey(final ClientGameTestContext context, final Toggle toggle) {
+		KeyMapping key = bindKey(context, toggle.keyMappingName(), TEST_KEY);
 		context.getInput().pressKey(key);
 		context.waitTick();
 		unbindKey(context, key);
@@ -77,19 +77,21 @@ final class GameTestSupport {
 	}
 
 	/**
-	 * Sets the state of every feature: those in {@code enabled} on, all others off.
+	 * Turns the main toggle of the mod's own settings on, and of the features only those in {@code enabled}.
 	 */
-	static void enableOnly(final ClientGameTestContext context, final Feature... enabled) {
-		List<Feature> enabledFeatures = List.of(enabled);
+	static void enableOnly(final ClientGameTestContext context, final Toggle... enabled) {
+		List<Toggle> enabledFeatures = List.of(enabled);
 		configure(context, config -> {
-			for (Feature feature : Feature.values()) {
-				config.setEnabled(feature, enabledFeatures.contains(feature));
+			config.set(Toggle.ENABLED, true);
+			for (Toggle feature : Toggle.FEATURES) {
+				config.set(feature, enabledFeatures.contains(feature));
 			}
 		});
 	}
 
-	static boolean isEnabled(final ClientGameTestContext context, final Feature feature) {
-		return context.computeOnClient(client -> SprintClient.config().isEnabled(feature));
+	/** The value of {@code toggle} in the mod's own settings. */
+	static boolean isEnabled(final ClientGameTestContext context, final Toggle toggle) {
+		return context.computeOnClient(client -> SprintClient.config().get(toggle));
 	}
 
 	static SprintConfig loadSavedConfig() {

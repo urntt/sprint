@@ -6,10 +6,11 @@ import static com.urntt.sprint.gametest.GameTestSupport.enableOnly;
 import static com.urntt.sprint.gametest.GameTestSupport.isEnabled;
 import static com.urntt.sprint.gametest.GameTestSupport.pressToggleKey;
 
-import com.urntt.sprint.Feature;
 import com.urntt.sprint.Scene;
 import com.urntt.sprint.SprintClient;
+import com.urntt.sprint.config.ConfigMode;
 import com.urntt.sprint.config.MultiplayerMode;
+import com.urntt.sprint.config.Toggle;
 import java.util.List;
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
@@ -24,12 +25,13 @@ public final class SprintMultiplayerGameTest implements FabricClientGameTest {
 	@Override
 	public void runTest(final ClientGameTestContext context) {
 		configure(context, config -> {
+			config.setMode(ConfigMode.CUSTOM);
 			config.setResetOnWorldExit(false);
 			config.setResetOnGameExit(false);
 			config.setMultiplayerMode(MultiplayerMode.DISABLED);
 			config.setServers(List.of());
 		});
-		enableOnly(context, Feature.FORCE_SPRINT, Feature.OMNIDIRECTIONAL);
+		enableOnly(context, Toggle.FORCE_SPRINT, Toggle.OMNIDIRECTIONAL);
 
 		try (TestDedicatedServerContext server = context.worldBuilder().createServer();
 				TestDedicatedServerConnection connection = server.connect()) {
@@ -40,9 +42,14 @@ public final class SprintMultiplayerGameTest implements FabricClientGameTest {
 			check(scene instanceof Scene.Multiplayer, "a dedicated server should count as multiplayer, got " + scene);
 
 			checkVanilla(arena, "on a server with multiplayer disabled");
-			pressToggleKey(context, Feature.FORCE_SPRINT);
-			check(isEnabled(context, Feature.FORCE_SPRINT), "a blocked toggle should leave the state unchanged");
+			pressToggleKey(context, Toggle.ENABLED);
+			check(isEnabled(context, Toggle.ENABLED), "a blocked main toggle should leave the state unchanged");
 			context.takeScreenshot("sprint-blocked-on-server");
+			// Only the main toggle is blocked; the features can be prepared for servers that allow the mod.
+			pressToggleKey(context, Toggle.SPRINT_IN_PLACE);
+			check(isEnabled(context, Toggle.SPRINT_IN_PLACE), "a feature key should still work on a ruled-out server");
+			checkVanilla(arena, "on a server with multiplayer disabled after turning on sprint in place");
+			pressToggleKey(context, Toggle.SPRINT_IN_PLACE);
 
 			configure(context, config -> {
 				config.setServers(List.of("localhost"));
@@ -60,7 +67,8 @@ public final class SprintMultiplayerGameTest implements FabricClientGameTest {
 			config.setMultiplayerMode(MultiplayerMode.DISABLED);
 			config.setServers(List.of());
 		});
-		enableOnly(context, Feature.FORCE_SPRINT);
+		enableOnly(context, Toggle.FORCE_SPRINT);
+		configure(context, config -> config.set(Toggle.ENABLED, false));
 	}
 
 	private static void checkVanilla(final Arena arena, final String situation) {

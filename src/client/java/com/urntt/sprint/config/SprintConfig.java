@@ -3,8 +3,8 @@ package com.urntt.sprint.config;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonParseException;
-import com.urntt.sprint.Feature;
 import com.urntt.sprint.SprintClient;
+import com.urntt.sprint.compat.OneConfigBridge;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -12,15 +12,16 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import net.fabricmc.loader.api.FabricLoader;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * The mod's settings, persisted as JSON. Every change is written to disk immediately.
+ * The mod's own settings and the configuration mode, persisted as JSON. Every change is written to disk immediately.
  */
-public final class SprintConfig {
+public final class SprintConfig implements EditableSettings {
 	private static final Logger LOGGER = LoggerFactory.getLogger(SprintClient.MOD_ID);
 	private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
 
@@ -60,7 +61,7 @@ public final class SprintConfig {
 		}
 
 		if (settings == null) {
-			settings = new Settings();
+			settings = Settings.defaults();
 		}
 		settings.normalize();
 		SprintConfig config = new SprintConfig(path, settings);
@@ -68,59 +69,91 @@ public final class SprintConfig {
 		return config;
 	}
 
-	/** The current state of {@code feature}, as toggled by its key binding. */
-	public boolean isEnabled(final Feature feature) {
-		return this.feature(feature).enabled();
-	}
-
-	public void setEnabled(final Feature feature, final boolean enabled) {
-		this.feature(feature).enabled = enabled;
-		this.save();
-	}
-
-	/** The state of {@code feature} that a reset restores in singleplayer worlds. */
-	public boolean singleplayerDefault(final Feature feature) {
-		return this.feature(feature).singleplayerDefault();
-	}
-
-	public void setSingleplayerDefault(final Feature feature, final boolean singleplayerDefault) {
-		this.feature(feature).singleplayerDefault = singleplayerDefault;
-		this.save();
-	}
-
-	/** The state of {@code feature} that a reset restores on multiplayer servers that the multiplayer mode allows. */
-	public boolean multiplayerDefault(final Feature feature) {
-		return this.feature(feature).multiplayerDefault();
-	}
-
-	public void setMultiplayerDefault(final Feature feature, final boolean multiplayerDefault) {
-		this.feature(feature).multiplayerDefault = multiplayerDefault;
-		this.save();
+	/**
+	 * The mode the player chose, which may name OneConfig even while OneConfig is not installed, or {@code null} until
+	 * the player chooses one.
+	 */
+	public @Nullable ConfigMode storedMode() {
+		return this.settings.mode;
 	}
 
 	/**
-	 * Sets every feature to its singleplayer default, or to its server default if {@code multiplayer} is true.
+	 * The mode that applies. Until the player chooses one, OneConfig manages the mod while it is available. OneConfig
+	 * mode falls back to the custom settings while OneConfig is not available.
 	 */
-	public void restoreDefaults(final boolean multiplayer) {
-		for (FeatureSettings settings : this.settings.features.values()) {
-			settings.enabled = multiplayer ? settings.multiplayerDefault() : settings.singleplayerDefault();
+	public ConfigMode effectiveMode() {
+		boolean oneConfig = OneConfigBridge.isAvailable();
+		ConfigMode mode = this.settings.mode;
+		if (mode == null) {
+			return oneConfig ? ConfigMode.ONECONFIG : ConfigMode.CUSTOM;
+		}
+		return mode == ConfigMode.ONECONFIG && !oneConfig ? ConfigMode.CUSTOM : mode;
+	}
+
+	public void setMode(final ConfigMode mode) {
+		this.settings.mode = mode;
+		this.save();
+	}
+
+	/** The settings that apply in the {@linkplain #effectiveMode() effective mode}. */
+	public SprintSettings effective() {
+		return switch (this.effectiveMode()) {
+			case DISABLED -> SprintValues.DISABLED;
+			case CUSTOM -> this;
+			case ONECONFIG -> OneConfigBridge.settings().orElse(this);
+		};
+	}
+
+	/**
+	 * The settings the toggle key bindings and the reset rules change in the effective mode: none in disabled mode,
+	 * OneConfig's in OneConfig mode, and the mod's own otherwise.
+	 */
+	public Optional<EditableSettings> editable() {
+		return switch (this.effectiveMode()) {
+			case DISABLED -> Optional.empty();
+			case CUSTOM -> Optional.of(this);
+			case ONECONFIG -> Optional.of(OneConfigBridge.settings().orElse(this));
+		};
+	}
+
+	@Override
+	public boolean get(final Toggle toggle) {
+		if (toggle == Toggle.ENABLED) {
+			return Boolean.TRUE.equals(this.settings.enabled);
+		}
+		return Boolean.TRUE.equals(this.settings.features.get(toggle.id()).enabled);
+	}
+
+	@Override
+	public void set(final Toggle toggle, final boolean value) {
+		if (toggle == Toggle.ENABLED) {
+			this.settings.enabled = value;
+		} else {
+			this.settings.features.get(toggle.id()).enabled = value;
 		}
 		this.save();
 	}
 
-	/** Whether every world starts from its default state. */
-	public boolean resetOnWorldExit() {
-		return this.settings.resetOnWorldExit;
+	@Override
+	public SceneRules sceneRules() {
+		Settings s = this.settings;
+		return new SceneRules(s.singleplayerDefault, s.multiplayerDefault, s.resetOnWorldExit, s.resetOnGameExit,
+				s.multiplayerMode, s.servers);
+	}
+
+	public void setSingleplayerDefault(final boolean singleplayerDefault) {
+		this.settings.singleplayerDefault = singleplayerDefault;
+		this.save();
+	}
+
+	public void setMultiplayerDefault(final boolean multiplayerDefault) {
+		this.settings.multiplayerDefault = multiplayerDefault;
+		this.save();
 	}
 
 	public void setResetOnWorldExit(final boolean resetOnWorldExit) {
 		this.settings.resetOnWorldExit = resetOnWorldExit;
 		this.save();
-	}
-
-	/** Whether the first world after starting the game starts from its default state. */
-	public boolean resetOnGameExit() {
-		return this.settings.resetOnGameExit;
 	}
 
 	public void setResetOnGameExit(final boolean resetOnGameExit) {
@@ -148,10 +181,6 @@ public final class SprintConfig {
 		this.save();
 	}
 
-	private FeatureSettings feature(final Feature feature) {
-		return this.settings.features.get(feature.id());
-	}
-
 	private void save() {
 		try {
 			Files.createDirectories(this.path.getParent());
@@ -162,36 +191,59 @@ public final class SprintConfig {
 	}
 
 	/**
-	 * The serialized form. Field initializers are the defaults, which also apply to keys missing from the file. The
-	 * per-feature defaults come from {@link Feature#enabledByDefault()} and are filled in by {@link #normalize()}.
+	 * The serialized form. Field initializers are the defaults, which also apply to keys missing from the file, except
+	 * for the main toggle and the features, which {@link #normalize()} fills in. The features keep the layout of 1.0.0,
+	 * one object per feature id, so that its files load as they are.
 	 */
 	private static final class Settings {
-		private Map<String, FeatureSettings> features = new LinkedHashMap<>();
-		private boolean resetOnWorldExit = false;
-		private boolean resetOnGameExit = false;
-		private MultiplayerMode multiplayerMode = MultiplayerMode.DISABLED;
-		private List<String> servers = new ArrayList<>();
+		/** The main toggle's state in a file from 1.0.0, which had no main toggle: on, to keep that file's behavior. */
+		private static final boolean MAIN_TOGGLE_BEFORE_1_1_0 = true;
 
+		/** The mode the player chose, or {@code null} until then; Gson leaves it out of the file while it is. */
+		private @Nullable ConfigMode mode;
+		/** The main toggle; {@code null} only in a file from 1.0.0. */
+		private @Nullable Boolean enabled;
+		private Map<String, FeatureSettings> features = new LinkedHashMap<>();
+		private boolean singleplayerDefault = SceneRules.DEFAULTS.singleplayerDefault();
+		private boolean multiplayerDefault = SceneRules.DEFAULTS.multiplayerDefault();
+		private boolean resetOnWorldExit = SceneRules.DEFAULTS.resetOnWorldExit();
+		private boolean resetOnGameExit = SceneRules.DEFAULTS.resetOnGameExit();
+		private MultiplayerMode multiplayerMode = SceneRules.DEFAULTS.multiplayerMode();
+		private List<String> servers = new ArrayList<>(SceneRules.DEFAULTS.servers());
+
+		/** The settings of a new installation. */
 		private static Settings defaults() {
 			Settings settings = new Settings();
+			settings.enabled = SprintValues.DEFAULTS.get(Toggle.ENABLED);
 			settings.normalize();
 			return settings;
 		}
 
 		/**
-		 * Fills in missing features and feature settings, drops unknown features, replaces values Gson could not
-		 * map (unknown mode names, a missing list), and tidies the server list.
+		 * Fills in the main toggle and missing features, drops unknown features and the per-feature defaults of 1.0.0,
+		 * replaces values Gson could not map (unknown multiplayer mode names, missing objects), and tidies the server
+		 * list. An unknown or missing configuration mode stays {@code null}, which counts as no choice.
 		 */
 		private void normalize() {
+			if (this.enabled == null) {
+				this.enabled = MAIN_TOGGLE_BEFORE_1_1_0;
+			}
+
 			Map<String, FeatureSettings> normalized = new LinkedHashMap<>();
-			for (Feature feature : Feature.values()) {
+			for (Toggle feature : Toggle.FEATURES) {
 				FeatureSettings settings = this.features != null ? this.features.get(feature.id()) : null;
-				normalized.put(feature.id(), FeatureSettings.complete(settings, feature.enabledByDefault()));
+				if (settings == null) {
+					settings = new FeatureSettings();
+				}
+				if (settings.enabled == null) {
+					settings.enabled = SprintValues.DEFAULTS.get(feature);
+				}
+				normalized.put(feature.id(), settings);
 			}
 			this.features = normalized;
 
 			if (this.multiplayerMode == null) {
-				this.multiplayerMode = MultiplayerMode.DISABLED;
+				this.multiplayerMode = SceneRules.DEFAULTS.multiplayerMode();
 			}
 			List<String> entries = new ArrayList<>();
 			if (this.servers != null) {
@@ -206,38 +258,10 @@ public final class SprintConfig {
 	}
 
 	/**
-	 * The settings of one feature. The fields are boxed so that keys missing from the file can be told apart and
-	 * filled in with the feature's own default.
+	 * The settings of one feature. 1.0.0 also stored per-feature defaults here; they are no longer read, so saving
+	 * drops them.
 	 */
 	private static final class FeatureSettings {
 		private @Nullable Boolean enabled;
-		private @Nullable Boolean singleplayerDefault;
-		private @Nullable Boolean multiplayerDefault;
-
-		private static FeatureSettings complete(final @Nullable FeatureSettings settings, final boolean fallback) {
-			FeatureSettings complete = settings != null ? settings : new FeatureSettings();
-			if (complete.enabled == null) {
-				complete.enabled = fallback;
-			}
-			if (complete.singleplayerDefault == null) {
-				complete.singleplayerDefault = fallback;
-			}
-			if (complete.multiplayerDefault == null) {
-				complete.multiplayerDefault = fallback;
-			}
-			return complete;
-		}
-
-		private boolean enabled() {
-			return Boolean.TRUE.equals(this.enabled);
-		}
-
-		private boolean singleplayerDefault() {
-			return Boolean.TRUE.equals(this.singleplayerDefault);
-		}
-
-		private boolean multiplayerDefault() {
-			return Boolean.TRUE.equals(this.multiplayerDefault);
-		}
 	}
 }

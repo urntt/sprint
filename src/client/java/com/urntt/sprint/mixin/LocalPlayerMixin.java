@@ -1,8 +1,8 @@
 package com.urntt.sprint.mixin;
 
 import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
-import com.urntt.sprint.Feature;
 import com.urntt.sprint.SprintRules;
+import com.urntt.sprint.config.Toggle;
 import net.minecraft.client.player.LocalPlayer;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
@@ -34,7 +34,7 @@ public abstract class LocalPlayerMixin {
 			at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/player/Input;shift()Z"),
 			slice = @Slice(to = @At(value = "INVOKE", target = "Lnet/minecraft/client/player/ClientInput;tick()V")))
 	private boolean sprint$keepDoubleTapWhileSneaking(final boolean wasSneaking) {
-		return wasSneaking && !SprintRules.isActive(Feature.SPRINT_WHILE_SNEAKING);
+		return wasSneaking && !SprintRules.isActive(Toggle.SPRINT_WHILE_SNEAKING);
 	}
 
 	/**
@@ -43,7 +43,7 @@ public abstract class LocalPlayerMixin {
 	@ModifyExpressionValue(method = "canStartSprinting",
 			at = @At(value = "INVOKE", target = "Lnet/minecraft/client/player/LocalPlayer;isMovingSlowly()Z"))
 	private boolean sprint$allowStartWhileSneaking(final boolean movingSlowly) {
-		if (SprintRules.isActive(Feature.SPRINT_WHILE_SNEAKING)) {
+		if (SprintRules.isActive(Toggle.SPRINT_WHILE_SNEAKING)) {
 			return ((LocalPlayer) (Object) this).isVisuallyCrawling();
 		}
 		return movingSlowly;
@@ -81,7 +81,7 @@ public abstract class LocalPlayerMixin {
 	@ModifyExpressionValue(method = "shouldStopRunSprinting",
 			at = @At(value = "FIELD", target = "Lnet/minecraft/client/player/LocalPlayer;horizontalCollision:Z"))
 	private boolean sprint$ignoreWallCollision(final boolean horizontalCollision) {
-		return horizontalCollision && !SprintRules.isActive(Feature.KEEP_ON_COLLISION);
+		return horizontalCollision && !SprintRules.isActive(Toggle.KEEP_ON_COLLISION);
 	}
 
 	/**
@@ -91,6 +91,6 @@ public abstract class LocalPlayerMixin {
 			at = @At(value = "INVOKE",
 					target = "Lnet/minecraft/client/player/LocalPlayer;hasEnoughFoodToDoExhaustiveManoeuvres()Z"))
 	private boolean sprint$ignoreHunger(final boolean hasEnoughFood) {
-		return hasEnoughFood || SprintRules.isActive(Feature.IGNORE_HUNGER);
+		return hasEnoughFood || SprintRules.isActive(Toggle.IGNORE_HUNGER);
 	}
 }

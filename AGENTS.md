@@ -6,7 +6,7 @@ Instructions for AI coding agents working in this repository. `CLAUDE.md` import
 
 `sprint` is a client-side [Fabric](https://fabricmc.net/) mod for Minecraft: Java Edition that gives the local player more control over sprinting.
 
-The sibling mod [urntt/nojumpdelay](https://github.com/urntt/nojumpdelay) is the reference for the project setup, the configuration screen, its settings (defaults, reset rules, multiplayer modes, server list), and their style. Keep the two consistent where they solve the same problem.
+[urntt/noclip](https://github.com/urntt/noclip) is the model for the configuration modes, the configuration screen, the main toggle with its scene rules (defaults, reset rules, multiplayer modes, server list), and the optional OneConfig integration; [urntt/nojumpdelay](https://github.com/urntt/nojumpdelay) follows the same model. Keep the mods consistent in style and behavior where they overlap.
 
 ## Project decisions
 
@@ -14,7 +14,7 @@ These decisions are settled. Do not deviate from them without the user's explici
 
 ### Minecraft and toolchain
 
-- Development started on Minecraft 26.3 with Java 25. `gradle.properties` is the single source of truth for the mod, Minecraft, Fabric Loader, Loom, Fabric API, Mod Menu, and Java versions. `build.gradle`, `fabric.mod.json`, the mixin config, and the CI workflows read them from there; do not restate them elsewhere.
+- Development started on Minecraft 26.3 with Java 25. `gradle.properties` is the single source of truth for the mod, Minecraft, Fabric Loader, Loom, Fabric API, Mod Menu, OneConfig, and Java versions. `build.gradle`, `fabric.mod.json`, the mixin config, and the CI workflows read them from there; do not restate them elsewhere.
 - Follow the latest official Fabric template ([FabricMC/fabric-example-mod](https://github.com/FabricMC/fabric-example-mod), also available from the [template generator](https://fabricmc.net/develop/template/)): the `net.fabricmc.fabric-loom` Gradle plugin, Mojang's official names with no `mappings` dependency, and `implementation` (not `modImplementation`) for dependencies. Do not use Yarn.
 - Pin `loom_version` to a release version instead of the template's `-SNAPSHOT`, so builds are reproducible.
 - Target only the latest stable (release) Minecraft version. Updates, fixes, and new features are always developed against it. Snapshots, pre-releases, and release candidates are not supported targets.
@@ -36,13 +36,13 @@ The mod version itself follows [Semantic Versioning](https://semver.org/); the `
 ### Distribution
 
 - Releases are published only as GitHub Releases. Do not publish to Modrinth, CurseForge, or any other mod platform, and do not add publishing tooling for them.
-- `README.md` must clearly warn that this is a movement modification: it may conflict with server anti-cheat systems, and using it in multiplayer may get the player set back, kicked, or banned. It must also state that the mod does not try to bypass any anti-cheat and is disabled in multiplayer until the player enables it on the configuration screen.
+- `README.md` must clearly warn that this is a movement modification: it may conflict with server anti-cheat systems, and using it in multiplayer may get the player set back, kicked, or banned. It must also state that the mod does not try to bypass any anti-cheat, and that it is disabled in multiplayer until the player enables it: in custom mode through the multiplayer mode on the configuration screen, and in OneConfig mode, where the mod is off until the player turns it on and then applies on every server.
 - The mod must never try to hide itself from or bypass server anti-cheat systems.
 
 ### Scope and behavior
 
 - Client-only: `fabric.mod.json` declares `"environment": "client"`. There is no server-side component and no networking.
-- The mod only changes when the local player starts and stops sprinting, through six features defined in the `Feature` enum, which is the single source of their ids (config keys and translation key suffixes) and initial states:
+- The mod only changes when the local player starts and stops sprinting, through six features. They and the main toggle are the values of the `Toggle` enum, which is the single source of their ids (feature keys in the configuration file, toggle key binding names), captions, and descriptions. `SettingKeys` holds their translation keys as compile-time constants.
   - **Force sprint** (`force_sprint`, on by default): the sprint key counts as held whenever `LocalPlayer.aiStep` decides whether to start sprinting. It is a saved setting, not vanilla's in-memory toggle state, so it survives death, teleports, dimension changes, rejoining a world, and restarting the game. The input sent to the server keeps the real key state.
   - **Sprint when hungry** (`ignore_hunger`): the food level no longer limits sprinting (vanilla needs more than 6 food points).
   - **Keep sprinting at walls** (`keep_on_collision`): a head-on horizontal collision no longer stops run sprinting.
@@ -53,42 +53,54 @@ The mod version itself follows [Semantic Versioning](https://semver.org/); the `
 - With omnidirectional sprint or sprint in place, the sprint-jump boost follows the movement input instead of the facing direction, and a jump without movement input gets no boost. Forward sprint jumps stay vanilla.
 - Swim sprinting keeps its vanilla rules. Sprinting in place and in other directions only starts out of water, so it never turns into swimming.
 - Only the local player (`LocalPlayer`) is affected. Every other entity, including other players and mobs simulated on the client, must stay vanilla.
-- `SprintController` is the single owner of whether a feature is active: its toggle state is on and the current scene (singleplayer or a multiplayer server, determined on join) is allowed. `SprintRules` holds the movement rules the mixins share.
-- Each feature has a toggle state and its own toggle key binding, unbound by default. Each toggle shows the feature's new state on the action bar and saves it to the configuration file, so it persists across game restarts.
-- Defaults depend on the scene: each feature has a singleplayer default (worlds hosted by this client, including ones opened to LAN) and a server default (servers the multiplayer mode allows). Both equal the feature's initial state.
-- Reset rules restore the scene's defaults for every feature when the player joins an allowed scene: "reset on world exit" for every world, and "reset on game exit" for the first allowed world after the game starts. Both are off by default. Resets happen on join so that they use the next scene's defaults and still work after a crash.
-- The multiplayer mode is a hard limit: `DISABLED` (the default) rules out every server, `WHITELIST` allows only servers in the server list, and `BLACKLIST` allows every server except those in it. On a ruled-out server every feature stays off and the toggle keys only report that the mod is disabled there. Joining another player's LAN world or a Realm counts as multiplayer.
+- Configuration mode, shown as the first button of the configuration screen, as in noclip:
+  - Disabled: no feature is active, and the toggle keys change nothing and say so on the action bar.
+  - Custom: the mod's own settings apply: the main toggle, the features, and the scene rules (the main toggle's scene defaults, the reset rules, the multiplayer mode, and the server list).
+  - OneConfig: the settings registered with OneConfig apply. OneConfig manages the main toggle, the toggle on the mod's card, which is off by default, and the features, with the custom defaults. It has no scene rules: once the toggle is on, the mod applies in singleplayer and on every server, and OneConfig's profiles, each with its own values, take the place of server lists. The mod's own screen shows these settings greyed out with the values OneConfig applies, without the defaults, reset and multiplayer sections, next to an "Open in OneConfig" button, and the mode button's tooltip repeats the multiplayer warning. This mode is only offered when OneConfig is installed.
+  - The mode is stored only once the player picks one with the mode button. Until then, OneConfig mode applies while OneConfig is installed and Custom mode otherwise. If the configuration file selects OneConfig mode but OneConfig is missing, the mod behaves as in Custom mode and keeps the saved mode until the player changes it.
+- `SprintController` is the single owner of whether a feature is active: the main toggle and the feature are on, and the current scene (singleplayer or a multiplayer server, determined on join) is allowed. It reads the settings of the configuration mode through suppliers, so the logic game test can give it any settings. Settings without scene rules (OneConfig's) allow every scene and reset nothing. `SprintRules` holds the movement rules the mixins share.
+- The main toggle is off by default. The scene rules in the next four points (`SceneRules`) exist only in custom mode. Defaults depend on the scene: a singleplayer default (worlds hosted by this client, including ones opened to LAN) and a server default (servers the multiplayer mode allows) for the main toggle. Both are off by default.
+- Reset rules restore the scene's default of the main toggle when the player joins an allowed scene: "reset on world exit" for every world, and "reset on game exit" for the first allowed world after the game starts. Both are off by default. Resets happen on join so that they use the next scene's default and still work after a crash. They never change the features.
+- The multiplayer mode is a hard limit: `DISABLED` (the default) rules out every server, `WHITELIST` allows only servers in the server list, and `BLACKLIST` allows every server except those in it. On a ruled-out server no feature is active and the main toggle key only reports that the mod is disabled there; the feature keys still change their settings. Joining another player's LAN world or a Realm counts as multiplayer.
 - Server list entries match the connected address by host (case-insensitive, after IDN conversion, and required to be a valid domain name or IP address) and by port only when the entry specifies one.
-- The configuration screen is built from vanilla widgets and opens through Mod Menu or a separate "open settings" key binding, which is also unbound by default.
+- Configuration files from 1.0.0 had no main toggle and stored defaults per feature. They load with their feature states, the main toggle on (so the features stay active after the update), and without the per-feature defaults, which saving drops. The features keep the 1.0.0 layout in the file, one object per feature id.
+- The main toggle and every feature have their own toggle key binding, unbound by default. Each toggle changes the settings of the configuration mode (the mod's own in custom mode, OneConfig's in OneConfig mode), shows the new state on the action bar, and saves it; in disabled mode it changes nothing. A further key binding, also unbound by default, opens the configuration screen.
+- The configuration screen is built from vanilla widgets and opens through Mod Menu, the "open settings" key binding, and the "Original menu" link on OneConfig's page. Settings are laid out under section headers, two per row where a section has more than one.
 
 ### Localization
 
-- All user-facing text, including key binding names, the key binding category, action bar messages, and the configuration screen, uses translation keys. Never hard-code display strings.
+- All user-facing text, including key binding names, the key binding category, action bar messages, and the configuration screen, uses translation keys. `SettingKeys` holds the settings' keys as compile-time constants, so OneConfig's annotations can use them. Never hard-code display strings.
 - Provide translations for `en_us` and `zh_cn`, and keep both complete whenever a translation key is added or changed.
 
 ### Dependencies
 
 - Required: Fabric Loader and Fabric API.
 - Optional: Mod Menu, declared under `suggests` in `fabric.mod.json`. The mod must load and work normally without it, so Mod Menu classes may only be referenced from the Mod Menu entrypoint.
-- Configuration is hand-written without a config library: a JSON file in the Fabric config directory, serialized with Gson (bundled with Minecraft). Any configuration screen uses vanilla widgets.
+- Optional: [OneConfig](https://modrinth.com/mod/oneconfig), approved by the user and declared under `suggests`. The build only compiles against its API (`clientCompileOnly`); it is never bundled. OneConfig classes may only be referenced from the `com.urntt.sprint.compat.oneconfig` package, which OneConfig reaches through its `oneconfig:config` entrypoint, so the mod loads and works normally without it. The rest of the mod reaches it only through `compat.OneConfigBridge`.
+- The mod's own configuration is hand-written without a config library: a JSON file in the Fabric config directory, serialized with Gson (bundled with Minecraft). Any configuration screen uses vanilla widgets.
+- Test-only: OneConfig and its dependencies (Fabric Language Kotlin, PolyCompose), from the Modrinth Maven repository at the Modrinth version ids in `gradle.properties` next to `oneconfig_version`, are loaded into the development client only with `-PoneConfigRuntime=true`. Update the ids together with `oneconfig_version`.
 - Do not add other dependencies without the user's explicit approval.
 
 ### Implementation
 
 - Language: Java only.
 - Source sets: `src/main` holds only `fabric.mod.json` and the icon. All code and client resources live in `src/client`, and the client game tests live in `src/gametest`.
-- Mixins: prefer the MixinExtras injectors bundled with Fabric Loader (for example `@ModifyExpressionValue` and `@WrapOperation`) over `@Redirect` and `@Overwrite`, to stay compatible with other mods and keep porting work small.
+- Mixins: prefer the MixinExtras injectors bundled with Fabric Loader (for example `@ModifyExpressionValue` and `@WrapOperation`) over `@Redirect` and `@Overwrite`, to stay compatible with other mods and keep porting work small. Gate every change with `SprintRules`, which asks the controller, and with `(Object) this instanceof LocalPlayer` where the target is shared with other entities.
 
 ### Testing
 
-- The client game tests in `src/gametest` cover the address matching, the configuration defaults, upgrades and reset rules (`SprintLogicGameTest`), every feature measured against vanilla, persistence of force sprint across respawn, teleport, dimension change and rejoining, the toggle keys, reset on world exit and settings screens in singleplayer (`SprintClientGameTest`), and each multiplayer mode on a local dedicated server (`SprintMultiplayerGameTest`). Keep them passing and extend them when behavior changes.
+- The client game tests in `src/gametest` cover the address matching, the configuration defaults, modes and upgrades, and the controller's rules (`SprintLogicGameTest`), the configuration modes and screens (`SprintConfigScreenGameTest`), every feature measured against vanilla, the main toggle, persistence of force sprint across respawn, teleport, dimension change and rejoining, the toggle keys in each configuration mode, and reset on world exit in singleplayer (`SprintClientGameTest`), and each multiplayer mode on a local dedicated server (`SprintMultiplayerGameTest`). Keep them passing and extend them when behavior changes.
+- The run directory starts empty, so `SprintConfigScreenGameTest` runs before the tests that join a world to see the configuration without a chosen mode. It leaves custom mode selected, and the world tests select custom mode themselves.
+- OneConfig stores its settings in the same config directory as the mod's own `sprint.json` and watches its files, so its config file must keep a different name (`sprint-oneconfig.json`).
+- Inactive vanilla buttons show a greyed copy of their label, so tests find buttons by the translation key of their label, not by comparing labels.
+- Run the client game tests twice: without extra mods, and with `-PoneConfigRuntime=true`, which also checks OneConfig mode; CI does both.
 - The dedicated server needs `eula = true` in the `configureTests` block of `build.gradle`; it accepts the Minecraft EULA only for that local test server.
 - After porting to a new Minecraft version, run the client game tests. A successful build does not prove that the mixins still have the intended effect.
 - `README.md` describes how to run them, including on a headless machine.
 
 ### CI, releases, and changelog
 
-- GitHub Actions (`.github/workflows/build.yml`) builds the project and runs the client game tests on every push and pull request.
+- GitHub Actions (`.github/workflows/build.yml`) builds the project and runs the client game tests on every push and pull request: without extra mods, and with OneConfig.
 - Both workflows cache Gradle's dependencies through `actions/setup-java`, keyed on the Gradle files and `gradle.properties`, and share that cache, because Maven Central rate-limits GitHub's runners. A release build then restores what the CI build of the same commit downloaded.
 - Maintain `CHANGELOG.md` following [Keep a Changelog](https://keepachangelog.com/). Record every user-visible change under `Unreleased` in the same change that introduces it.
 - `.github/workflows/release.yml` builds the mod and publishes a GitHub Release for the project version, with the jar attached and the matching `CHANGELOG.md` section as release notes. It runs when a tag `v<version>` (for example `v1.0.0+26.3`) is pushed, or when started manually on a branch, in which case it creates that tag on the branch's latest commit. It fails if a pushed tag does not match the project version, if the changelog has no section for the version, or if the release already exists.
