@@ -85,6 +85,7 @@ The mod version itself follows [Semantic Versioning](https://semver.org/); the `
 
 - Language: Java only.
 - Source sets: `src/main` holds only `fabric.mod.json` and the icon. All code and client resources live in `src/client`, and the client game tests live in `src/gametest`.
+- The icon follows noclip's and nojumpdelay's: the same hair clip, with a running figure in place of their pictograms. Its source is `art/icon.svg`. `src/main/resources/assets/sprint/icon.png` is rendered from it at 512 x 512 pixels with a transparent background; render it again whenever the SVG changes.
 - Mixins: prefer the MixinExtras injectors bundled with Fabric Loader (for example `@ModifyExpressionValue` and `@WrapOperation`) over `@Redirect` and `@Overwrite`, to stay compatible with other mods and keep porting work small. Gate every change with `SprintRules`, which asks the controller, and with `(Object) this instanceof LocalPlayer` where the target is shared with other entities.
 
 ### Testing

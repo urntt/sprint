@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Changed
+
+- New mod icon: the hair clip of the author's other mods above a running figure.
+
 ## [1.1.0+26.3] - 2026-12-03
 
 ### Added
