@@ -52,7 +52,8 @@ public abstract class LocalPlayerMixin {
 	/**
 	 * Omnidirectional sprint and sprint in place: allow starting to sprint without forward input. This only applies
 	 * when the sprint key is held (or forced), so a single tap of another movement key cannot complete vanilla's
-	 * forward double-tap, and not in water, where sprinting turns into swimming, which keeps the vanilla rules.
+	 * forward double-tap, and not in a swimmable liquid (water in vanilla), where sprinting turns into swimming, which
+	 * keeps the vanilla rules. Vanilla decides about swimming with the same test.
 	 */
 	@ModifyExpressionValue(method = "canStartSprinting",
 			at = @At(value = "INVOKE", target = "Lnet/minecraft/client/player/ClientInput;hasForwardImpulse()Z"))
@@ -62,7 +63,7 @@ public abstract class LocalPlayerMixin {
 		}
 		LocalPlayer player = (LocalPlayer) (Object) this;
 		return SprintRules.isSprintKeyDown(player.input.keyPresses.sprint())
-				&& !player.isInWater()
+				&& !player.isInSwimmableLiquid()
 				&& SprintRules.allowsNonForwardSprint(player.input);
 	}
 

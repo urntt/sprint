@@ -51,7 +51,7 @@ The mod version itself follows [Semantic Versioning](https://semver.org/); the `
   - **Sprint while sneaking** (`sprint_while_sneaking`): sneaking no longer prevents starting to sprint or cancels the forward double-tap. Crawling still prevents it.
   - Every feature other than force sprint is off by default.
 - With omnidirectional sprint or sprint in place, the sprint-jump boost follows the movement input instead of the facing direction, and a jump without movement input gets no boost. Forward sprint jumps stay vanilla.
-- Swim sprinting keeps its vanilla rules. Sprinting in place and in other directions only starts out of water, so it never turns into swimming.
+- Swim sprinting keeps its vanilla rules. Sprinting in place and in other directions only starts outside swimmable liquids (`Entity.isInSwimmableLiquid()`, water in vanilla), the test vanilla uses for swimming since 26.4, so it never turns into swimming.
 - Only the local player (`LocalPlayer`) is affected. Every other entity, including other players and mobs simulated on the client, must stay vanilla.
 - Configuration mode, shown as the first button of the configuration screen, as in noclip:
   - Disabled: no feature is active, and the toggle keys change nothing and say so on the action bar.
@@ -94,14 +94,16 @@ The mod version itself follows [Semantic Versioning](https://semver.org/); the `
 - The run directory starts empty, so `SprintConfigScreenGameTest` runs before the tests that join a world to see the configuration without a chosen mode. It leaves custom mode selected, and the world tests select custom mode themselves.
 - OneConfig stores its settings in the same config directory as the mod's own `sprint.json` and watches its files, so its config file must keep a different name (`sprint-oneconfig.json`).
 - Inactive vanilla buttons show a greyed copy of their label, so tests find buttons by the translation key of their label, not by comparing labels.
-- Run the client game tests twice: without extra mods, and with `-PoneConfigRuntime=true`, which also checks OneConfig mode; CI does both.
+- Run the client game tests twice: without extra mods, and with `-PoneConfigRuntime=true`, which also checks OneConfig mode; CI does both. With OneConfig loaded, a failing test does not end the run, so run the tests under a timeout.
+- While OneConfig has no build for the targeted Minecraft version, its Modrinth version ids in `gradle.properties` stay empty: `-PoneConfigRuntime=true` then fails with a message, and CI skips that run. Once OneConfig publishes a build, set the ids together with `oneconfig_version` and run the tests with OneConfig again.
+- Headless machines such as CI render with Mesa's lavapipe, a Vulkan driver that runs on the CPU, because Xvfb offers no sRGB-capable OpenGL visuals. Since 26.4, Minecraft's Vulkan backend skips CPU devices unless the system property `renderpearl.vulkan.allowcpudevice` is set, so `build.gradle` sets it for the `clientGameTest` run only. Without a backend the game shows a blocking error dialog, so a headless run then hangs instead of failing.
 - The dedicated server needs `eula = true` in the `configureTests` block of `build.gradle`; it accepts the Minecraft EULA only for that local test server.
 - After porting to a new Minecraft version, run the client game tests. A successful build does not prove that the mixins still have the intended effect.
 - `README.md` describes how to run them, including on a headless machine.
 
 ### CI, releases, and changelog
 
-- GitHub Actions (`.github/workflows/build.yml`) builds the project and runs the client game tests on every push and pull request: without extra mods, and with OneConfig.
+- GitHub Actions (`.github/workflows/build.yml`) builds the project and runs the client game tests on every push and pull request: without extra mods, and with OneConfig while it has a build for the targeted Minecraft version.
 - Both workflows cache Gradle's dependencies through `actions/setup-java`, keyed on the Gradle files and `gradle.properties`, and share that cache, because Maven Central rate-limits GitHub's runners. A release build then restores what the CI build of the same commit downloaded.
 - Maintain `CHANGELOG.md` following [Keep a Changelog](https://keepachangelog.com/). Record every user-visible change under `Unreleased` in the same change that introduces it.
 - `.github/workflows/release.yml` builds the mod and publishes a GitHub Release for the project version, with the jar attached and the matching `CHANGELOG.md` section as release notes. It runs when a tag `v<version>` (for example `v1.0.0+26.3`) is pushed, or when started manually on a branch, in which case it creates that tag on the branch's latest commit. It fails if a pushed tag does not match the project version, if the changelog has no section for the version, or if the release already exists.
