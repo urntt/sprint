@@ -11,22 +11,36 @@ import static com.urntt.sprint.gametest.GameTestSupport.loadSavedConfig;
 import static com.urntt.sprint.gametest.GameTestSupport.pressToggleKey;
 import static com.urntt.sprint.gametest.GameTestSupport.unbindKey;
 
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
 import com.urntt.sprint.SprintClient;
 import com.urntt.sprint.compat.OneConfigBridge;
 import com.urntt.sprint.config.ConfigMode;
 import com.urntt.sprint.config.MultiplayerMode;
 import com.urntt.sprint.config.SprintConfigScreen;
 import com.urntt.sprint.config.Toggle;
+import java.awt.image.BufferedImage;
+import java.io.IOException;
+import java.io.Reader;
+import java.io.UncheckedIOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.Locale;
+import java.util.Objects;
+import java.util.function.Predicate;
+import javax.imageio.ImageIO;
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestServerContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
 import net.fabricmc.fabric.api.client.gametest.v1.world.TestWorldSave;
+import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.gui.screens.DeathScreen;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
+import org.jspecify.annotations.Nullable;
 
 /**
  * Checks every feature, the main toggle, the toggle keys in each configuration mode, the settings key, and the reset
@@ -49,6 +63,24 @@ public final class SprintClientGameTest implements FabricClientGameTest {
 	private static final double MIN_JUMP_DISTANCE_RATIO = 0.9;
 	/** A jump in place must not move the player further than this. */
 	private static final double MAX_JUMP_IN_PLACE_DRIFT = 0.1;
+	/** Ticks OneConfig's mod list needs to open and draw its cards. */
+	private static final int ONECONFIG_OPEN_TICKS = 20;
+	/** Ticks to wait for OneConfig's file to hold a change. */
+	private static final int ONECONFIG_SAVE_TICKS = 100;
+	/**
+	 * OneConfig draws the name bar of an enabled mod's card in blue, about (50, 81, 255) in its default theme. A pixel
+	 * counts as that blue when its blue channel is above the first value and exceeds its red channel by the second.
+	 */
+	private static final int ONECONFIG_BLUE_MIN = 200;
+	private static final int ONECONFIG_BLUE_OVER_RED_MIN = 150;
+	/**
+	 * OneConfig draws the name bar of a disabled mod's card in grey, about (51, 59, 71). A pixel counts as that grey
+	 * when its blue and red channels differ by less than the first value and its blue channel is below the second.
+	 */
+	private static final int GREY_BLUE_RED_DIFFERENCE_MAX = 40;
+	private static final int GREY_BLUE_MAX = 120;
+	/** Smallest share of OneConfig's mod list that must turn from blue to grey. The name bar covers about 0.65% of it. */
+	private static final double NAME_BAR_SHARE_MIN = 0.003;
 
 	@Override
 	public void runTest(final ClientGameTestContext context) {
@@ -362,8 +394,12 @@ public final class SprintClientGameTest implements FabricClientGameTest {
 		configure(context, config -> config.setMode(ConfigMode.ONECONFIG));
 		check(!oneConfig(context, Toggle.ENABLED), "OneConfig's main toggle should be off by default");
 		arena.checkDoesNotSprint("walking forward in OneConfig mode with OneConfig's defaults", options -> options.keyUp);
+		checkOneConfigKeys(context);
+
 		pressToggleKey(context, Toggle.ENABLED);
 		check(oneConfig(context, Toggle.ENABLED), "in OneConfig mode the main toggle key should change OneConfig's setting");
+		checkSavedOneConfig(context, Toggle.ENABLED, true);
+		Path listOn = screenshotOneConfigList(context, "on");
 		arena.checkSprints("walking forward in OneConfig mode with OneConfig's toggle on", options -> options.keyUp);
 		pressToggleKey(context, Toggle.FORCE_SPRINT);
 		check(!oneConfig(context, Toggle.FORCE_SPRINT), "in OneConfig mode a feature key should change OneConfig's setting");
@@ -372,7 +408,142 @@ public final class SprintClientGameTest implements FabricClientGameTest {
 				options -> options.keyUp);
 		pressToggleKey(context, Toggle.FORCE_SPRINT);
 		pressToggleKey(context, Toggle.ENABLED);
+		check(!oneConfig(context, Toggle.ENABLED), "in OneConfig mode the main toggle key should turn OneConfig's toggle off");
+		checkSavedOneConfig(context, Toggle.ENABLED, false);
+		Path listOff = screenshotOneConfigList(context, "off");
+		checkNameBarSwitched(listOn, listOff);
 		configure(context, config -> config.setMode(ConfigMode.CUSTOM));
+	}
+
+	/**
+	 * In OneConfig mode, flips every setting with its toggle key and back. Each change must reach OneConfig's setting,
+	 * leave the custom one alone, and be saved to OneConfig's file right away, before anything opens OneConfig's
+	 * screen, whose closing would save it anyway. This also checks that every property id names a property.
+	 */
+	private static void checkOneConfigKeys(final ClientGameTestContext context) {
+		for (Toggle toggle : Toggle.values()) {
+			boolean before = oneConfig(context, toggle);
+			boolean custom = isEnabled(context, toggle);
+			pressToggleKey(context, toggle);
+			check(oneConfig(context, toggle) != before, "in OneConfig mode the toggle key should flip OneConfig's " + toggle);
+			check(isEnabled(context, toggle) == custom, "in OneConfig mode the toggle key should leave the custom " + toggle
+					+ " alone");
+			checkSavedOneConfig(context, toggle, !before);
+			pressToggleKey(context, toggle);
+			check(oneConfig(context, toggle) == before, "the toggle key should flip OneConfig's " + toggle + " back");
+			checkSavedOneConfig(context, toggle, before);
+		}
+	}
+
+	/** Opens OneConfig's mod list, takes a screenshot of it, and closes it again. */
+	private static Path screenshotOneConfigList(final ClientGameTestContext context, final String state) {
+		context.runOnClient(client -> OneConfigScreens.openModList());
+		context.waitFor(client -> client.gui.screen() != null);
+		// Keep the cursor off the card, so that no hover effect changes its colours.
+		context.getInput().setCursorPos(0, 0);
+		context.waitTicks(ONECONFIG_OPEN_TICKS);
+		Path screenshot = context.takeScreenshot("sprint-oneconfig-card-" + state);
+		context.setScreen(() -> null);
+		return screenshot;
+	}
+
+	/**
+	 * Waits until OneConfig's file holds {@code value} for {@code toggle}, and fails if it does not within
+	 * {@link #ONECONFIG_SAVE_TICKS}.
+	 */
+	private static void checkSavedOneConfig(final ClientGameTestContext context, final Toggle toggle,
+			final boolean value) {
+		Path file = FabricLoader.getInstance().getConfigDir().resolve(OneConfigBridge.CONFIG_FILE_NAME);
+		String property = OneConfigBridge.property(toggle);
+		Predicate<JsonObject> saved = object -> object.get(property).getAsBoolean() == value;
+		boolean matches = savedOneConfigMatches(file, saved);
+		for (int tick = 0; !matches && tick < ONECONFIG_SAVE_TICKS; tick++) {
+			context.waitTick();
+			matches = savedOneConfigMatches(file, saved);
+		}
+		check(matches, "OneConfig should save " + property + " = " + value + " to " + file.getFileName()
+				+ ", but it holds " + savedOneConfig(file));
+	}
+
+	private static boolean savedOneConfigMatches(final Path file, final Predicate<JsonObject> saved) {
+		JsonObject object = savedOneConfig(file);
+		try {
+			return object != null && saved.test(object);
+		} catch (RuntimeException e) {
+			return false;
+		}
+	}
+
+	/** The contents of OneConfig's file, or {@code null} while it cannot be read. */
+	private static @Nullable JsonObject savedOneConfig(final Path file) {
+		try (Reader reader = Files.newBufferedReader(file)) {
+			return JsonParser.parseReader(reader).getAsJsonObject();
+		} catch (IOException | RuntimeException e) {
+			return null;
+		}
+	}
+
+	/**
+	 * Checks that the name bar of the mod's card in OneConfig's mod list followed the main toggle key: it is the area
+	 * that is OneConfig's blue in the screenshot taken with the toggle on and grey in the one taken with the toggle
+	 * off. The rest of the list looks the same in both, including the highlighted "Mods" entry and the blue dot on the
+	 * card, which stay blue.
+	 *
+	 * <p>The check depends on how OneConfig draws its mod list, not on the mod icon. If it fails after a OneConfig
+	 * update, look at the screenshots to tell a changed look from a card that no longer follows the toggle.
+	 */
+	private static void checkNameBarSwitched(final Path on, final Path off) {
+		BufferedImage onImage = readImage(on);
+		BufferedImage offImage = readImage(off);
+		int width = onImage.getWidth();
+		int height = onImage.getHeight();
+		check(offImage.getWidth() == width && offImage.getHeight() == height,
+				"the screenshots of OneConfig's mod list should have the same size");
+
+		int switched = 0;
+		int minX = width;
+		int minY = height;
+		int maxX = -1;
+		int maxY = -1;
+		for (int y = 0; y < height; y++) {
+			for (int x = 0; x < width; x++) {
+				if (isOneConfigBlue(onImage.getRGB(x, y)) && isGrey(offImage.getRGB(x, y))) {
+					switched++;
+					minX = Math.min(minX, x);
+					minY = Math.min(minY, y);
+					maxX = Math.max(maxX, x);
+					maxY = Math.max(maxY, y);
+				}
+			}
+		}
+
+		double share = switched / (double) (width * height);
+		String found = switched + " pixels (" + String.format(Locale.ROOT, "%.2f", share * 100) + "% of the screenshot)"
+				+ (switched > 0 ? " in (" + minX + ", " + minY + ")-(" + maxX + ", " + maxY + ")" : "");
+		LOGGER.info("Area of OneConfig's mod list that is blue with the toggle on and grey with it off: {}", found);
+		check(share >= NAME_BAR_SHARE_MIN, "the name bar of the mod's card in OneConfig's mod list should be blue with "
+				+ "the toggle on and grey with it off, but only " + found + " changed that way; see " + on.getFileName()
+				+ " and " + off.getFileName());
+	}
+
+	private static BufferedImage readImage(final Path path) {
+		try {
+			return Objects.requireNonNull(ImageIO.read(path.toFile()), "not an image: " + path);
+		} catch (IOException e) {
+			throw new UncheckedIOException(e);
+		}
+	}
+
+	private static boolean isOneConfigBlue(final int rgb) {
+		int red = rgb >> 16 & 0xFF;
+		int blue = rgb & 0xFF;
+		return blue > ONECONFIG_BLUE_MIN && blue - red > ONECONFIG_BLUE_OVER_RED_MIN;
+	}
+
+	private static boolean isGrey(final int rgb) {
+		int red = rgb >> 16 & 0xFF;
+		int blue = rgb & 0xFF;
+		return Math.abs(blue - red) < GREY_BLUE_RED_DIFFERENCE_MAX && blue < GREY_BLUE_MAX;
 	}
 
 	/** The value of {@code toggle} in OneConfig's settings, which only exist while OneConfig is installed. */

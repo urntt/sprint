@@ -1,6 +1,7 @@
 package com.urntt.sprint.compat.oneconfig;
 
 import com.urntt.sprint.SprintClient;
+import com.urntt.sprint.compat.OneConfigBridge;
 import com.urntt.sprint.config.EditableSettings;
 import com.urntt.sprint.config.SceneRules;
 import com.urntt.sprint.config.SettingKeys;
@@ -18,12 +19,6 @@ import org.polyfrost.oneconfig.api.config.v1.annotations.Switch;
  * server. Titles, descriptions, and subcategories are the mod's translation keys, which OneConfig translates.
  */
 public final class SprintOneConfig extends Config implements EditableSettings {
-	/**
-	 * OneConfig keeps its files in the same config directory as the mod's own {@code sprint.json} and watches them
-	 * for changes, so its file needs a name of its own.
-	 */
-	private static final String FILE_NAME = SprintClient.MOD_ID + "-oneconfig.json";
-
 	/** The mod icon, as named in {@code fabric.mod.json}, as a resource path for OneConfig's mod card. */
 	private static final String ICON_PATH = "/assets/" + SprintClient.MOD_ID + "/icon.png";
 
@@ -68,7 +63,7 @@ public final class SprintOneConfig extends Config implements EditableSettings {
 	public boolean sprintWhileSneaking = SprintValues.ONECONFIG_DEFAULTS.get(Toggle.SPRINT_WHILE_SNEAKING);
 
 	public SprintOneConfig() {
-		super(FILE_NAME, ICON_PATH, SprintClient.MOD_ID, Category.UTILITY);
+		super(OneConfigBridge.CONFIG_FILE_NAME, ICON_PATH, SprintClient.MOD_ID, Category.UTILITY);
 	}
 
 	@Override
@@ -84,17 +79,14 @@ public final class SprintOneConfig extends Config implements EditableSettings {
 		};
 	}
 
+	/**
+	 * Writes through the property, never the field: OneConfig's card and menus only follow the property, so a changed
+	 * field would leave the card showing the old state. The property does not write OneConfig's file until OneConfig
+	 * next saves for another reason, so save right away, as every setter of the mod's own configuration does.
+	 */
 	@Override
 	public void set(final Toggle toggle, final boolean value) {
-		switch (toggle) {
-			case ENABLED -> this.enabled = value;
-			case FORCE_SPRINT -> this.forceSprint = value;
-			case IGNORE_HUNGER -> this.ignoreHunger = value;
-			case KEEP_ON_COLLISION -> this.keepOnCollision = value;
-			case SPRINT_IN_PLACE -> this.sprintInPlace = value;
-			case OMNIDIRECTIONAL -> this.omnidirectional = value;
-			case SPRINT_WHILE_SNEAKING -> this.sprintWhileSneaking = value;
-		}
+		this.getTree().getProp(OneConfigBridge.property(toggle)).setAs(value);
 		this.save();
 	}
 
