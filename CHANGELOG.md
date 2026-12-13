@@ -10,6 +10,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - Update to Minecraft 26.4.
 - New mod icon: the hair clip of the author's other mods above a running figure.
+- The tooltip of OneConfig mode is shorter, so that it fits on the screen at the smallest window size, and says where OneConfig's switch for Sprint Control is: the name bar of the mod's card in OneConfig's mod list.
 
 ### Fixed
 

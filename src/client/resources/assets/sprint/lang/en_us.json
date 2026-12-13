@@ -17,7 +17,7 @@
 	"options.sprint.mode.custom": "Custom",
 	"options.sprint.mode.custom.description": "The settings below apply.",
 	"options.sprint.mode.oneconfig": "OneConfig",
-	"options.sprint.mode.oneconfig.description": "The settings are managed in OneConfig, and the toggle keys change them there. There, Sprint Control is off until you turn it on with the mod's toggle, and then applies in singleplayer and on every server; use OneConfig profiles to change the settings for a server. The settings below show what OneConfig applies and cannot be changed here.",
+	"options.sprint.mode.oneconfig.description": "OneConfig manages the settings, and the toggle keys change them there. Sprint Control is off until you click the name bar of sprint's card in OneConfig's mod list, then applies in singleplayer and on every server; use profiles to vary it by server.",
 	"options.sprint.mode.oneconfig.missing": "OneConfig mode is selected, but OneConfig is not installed, so the settings below apply.",
 	"options.sprint.open_oneconfig": "Open in OneConfig",
 	"options.sprint.section.current": "Current State",
