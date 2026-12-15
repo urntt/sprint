@@ -14,6 +14,7 @@ import com.urntt.sprint.config.ServerListScreen;
 import com.urntt.sprint.config.SettingKeys;
 import com.urntt.sprint.config.SprintConfig;
 import com.urntt.sprint.config.SprintConfigScreen;
+import com.urntt.sprint.config.SprintSpeed;
 import com.urntt.sprint.config.SprintValues;
 import com.urntt.sprint.config.Toggle;
 import com.urntt.sprint.gametest.mixin.AbstractWidgetAccessor;
@@ -27,14 +28,17 @@ import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.components.AbstractSliderButton;
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.ContainerObjectSelectionList;
 import net.minecraft.client.gui.components.CycleButton;
+import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.components.events.ContainerEventHandler;
 import net.minecraft.client.gui.components.events.GuiEventListener;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.input.KeyEvent;
 import net.minecraft.network.chat.contents.TranslatableContents;
 import org.jspecify.annotations.Nullable;
 
@@ -56,6 +60,8 @@ public final class SprintConfigScreenGameTest implements FabricClientGameTest {
 	private static final int SCENE_RULE_WIDGETS = 4 + 2;
 	/** Ticks to wait for a hovered widget's tooltip to be drawn. */
 	private static final int TOOLTIP_TICKS = 20;
+	/** The sprint speed slider and the box for typing the sprint speed. */
+	private static final int SPRINT_SPEED_WIDGETS = 2;
 
 	@Override
 	public void runTest(final ClientGameTestContext context) {
@@ -81,6 +87,7 @@ public final class SprintConfigScreenGameTest implements FabricClientGameTest {
 		checkModeCycle(context, config, oneConfigInstalled ? List.of(ConfigMode.values())
 				: List.of(ConfigMode.DISABLED, ConfigMode.CUSTOM), unchosen);
 		context.runOnClient(client -> config.setMode(ConfigMode.CUSTOM));
+		checkSprintSpeedWidgets(context, config);
 
 		context.runOnClient(client -> {
 			config.setMultiplayerMode(MultiplayerMode.WHITELIST);
@@ -134,6 +141,102 @@ public final class SprintConfigScreenGameTest implements FabricClientGameTest {
 		}
 
 		context.runOnClient(client -> config.set(marker, markerDefault));
+	}
+
+	/**
+	 * In custom mode, types sprint speeds into the box: values outside the slider's range, below zero, and zero are
+	 * saved and shown on the slider, and text that is no number leaves the setting alone. Then steps the slider with the
+	 * arrow keys, which move it by one percent, and drags it to its end; the box shows each value. Restores the
+	 * default.
+	 */
+	private static void checkSprintSpeedWidgets(final ClientGameTestContext context, final SprintConfig config) {
+		context.setScreen(() -> new SprintConfigScreen(null));
+		// The option list positions its widgets while rendering, so let it render first.
+		context.waitTicks(2);
+		context.runOnClient(client -> scrollIntoView(client, sprintSpeedInput(client)));
+		context.waitTicks(2);
+
+		for (double percent : List.of(2500.0, -50.0, 0.0, 12.25)) {
+			String typed = new SprintSpeed(percent).format();
+			typeSprintSpeed(context, typed);
+			checkSprintSpeed(context, config, percent, "typing " + typed);
+		}
+		typeSprintSpeed(context, "-");
+		checkSprintSpeed(context, config, 12.25, "typing a lone minus sign");
+		parkCursor(context);
+		context.takeScreenshot("sprint-speed-invalid-input");
+
+		typeSprintSpeed(context, "150");
+		pressSliderKey(context, InputConstants.KEY_RETURN);
+		pressSliderKey(context, InputConstants.KEY_RIGHT);
+		checkSprintSpeed(context, config, 151, "the right arrow key on the slider");
+		pressSliderKey(context, InputConstants.KEY_LEFT);
+		pressSliderKey(context, InputConstants.KEY_LEFT);
+		checkSprintSpeed(context, config, 149, "the left arrow key on the slider");
+		pressSliderKey(context, InputConstants.KEY_RETURN);
+
+		// Clicking the right end of the slider picks its highest value.
+		double[] end = context.computeOnClient(client -> {
+			AbstractWidget slider = sprintSpeedSlider(client);
+			Window window = client.getWindow();
+			double scale = window.getScreenWidth() / (double) window.getGuiScaledWidth();
+			return new double[] {(slider.getX() + slider.getWidth() - 1) * scale,
+					(slider.getY() + slider.getHeight() / 2.0) * scale};
+		});
+		context.getInput().setCursorPos(end[0], end[1]);
+		context.getInput().pressMouse(InputConstants.MOUSE_BUTTON_LEFT);
+		context.waitTick();
+		checkSprintSpeed(context, config, SprintSpeed.SLIDER_MAX, "clicking the slider's end");
+		parkCursor(context);
+		context.takeScreenshot("sprint-speed-section");
+
+		typeSprintSpeed(context, SprintSpeed.DEFAULT.format());
+		checkSprintSpeed(context, config, SprintSpeed.DEFAULT_PERCENT, "typing the default");
+		context.setScreen(() -> null);
+	}
+
+	/** Clicks the sprint speed box, clears it, and types {@code text}. */
+	private static void typeSprintSpeed(final ClientGameTestContext context, final String text) {
+		moveCursorTo(context, widget -> widget instanceof EditBox);
+		context.getInput().pressMouse(InputConstants.MOUSE_BUTTON_LEFT);
+		context.waitTick();
+		context.runOnClient(client -> sprintSpeedInput(client).setValue(""));
+		context.getInput().typeChars(text);
+		context.waitTick();
+	}
+
+	/** Sends a key to the sprint speed slider; the return key lets the arrow keys change it, or stops them again. */
+	private static void pressSliderKey(final ClientGameTestContext context, final int key) {
+		context.runOnClient(client -> sprintSpeedSlider(client).keyPressed(new KeyEvent(key, 0, 0, false)));
+		context.waitTick();
+	}
+
+	/** Checks that the setting, the slider's label, and the box all show {@code percent}. */
+	private static void checkSprintSpeed(final ClientGameTestContext context, final SprintConfig config,
+			final double percent, final String situation) {
+		SprintSpeed expected = new SprintSpeed(percent);
+		String[] shown = context.computeOnClient(client -> new String[] {
+				config.sprintSpeed().format(),
+				sprintSpeedSlider(client).getMessage().getString(),
+				sprintSpeedInput(client).getValue()});
+		LOGGER.info("Sprint speed after {}: setting {}, slider \"{}\", box \"{}\"", situation, shown[0], shown[1],
+				shown[2]);
+		check(config.sprintSpeed().equals(expected), situation + " should set the sprint speed to " + expected.format()
+				+ "%, was " + shown[0]);
+		check(shown[1].contains(expected.format() + "%"), situation + " should show " + expected.format()
+				+ "% on the slider, which shows \"" + shown[1] + "\"");
+		check(SprintConfig.load(SprintConfig.defaultPath()).sprintSpeed().equals(expected),
+				situation + " should save the sprint speed");
+	}
+
+	private static AbstractWidget sprintSpeedSlider(final Minecraft client) {
+		return widgets(client).stream().filter(widget -> widget instanceof AbstractSliderButton).findFirst()
+				.orElseThrow(() -> new AssertionError("the sprint speed slider is missing"));
+	}
+
+	private static EditBox sprintSpeedInput(final Minecraft client) {
+		return widgets(client).stream().filter(widget -> widget instanceof EditBox).map(EditBox.class::cast).findFirst()
+				.orElseThrow(() -> new AssertionError("the sprint speed box is missing"));
 	}
 
 	/**
@@ -330,13 +433,16 @@ public final class SprintConfigScreenGameTest implements FabricClientGameTest {
 	 * OneConfig mode has no defaults, reset rules, or multiplayer rules, so their widgets are left out there.
 	 */
 	private static void checkSettingWidgets(final ClientGameTestContext context, final ConfigMode mode) {
-		int expected = Toggle.values().length + (mode == ConfigMode.ONECONFIG ? 0 : SCENE_RULE_WIDGETS);
+		int expected = Toggle.values().length + SPRINT_SPEED_WIDGETS
+				+ (mode == ConfigMode.ONECONFIG ? 0 : SCENE_RULE_WIDGETS);
 		boolean editable = mode == ConfigMode.CUSTOM;
 		context.runOnClient(client -> {
 			List<AbstractWidget> settings = widgets(client).stream()
 					.filter(widget -> widget instanceof CycleButton<?> cycle
 							&& (cycle.getValue() instanceof Boolean || cycle.getValue() instanceof MultiplayerMode)
-							|| widget instanceof Button && hasKey(widget, SettingKeys.EDIT_SERVERS))
+							|| widget instanceof Button && hasKey(widget, SettingKeys.EDIT_SERVERS)
+							|| widget instanceof AbstractSliderButton
+							|| widget instanceof EditBox)
 					.toList();
 			check(settings.size() == expected, "expected " + expected + " setting widgets in " + mode + " mode, found "
 					+ settings.size() + ": " + widgets(client).stream()

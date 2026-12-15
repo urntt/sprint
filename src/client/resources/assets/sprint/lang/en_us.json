@@ -7,6 +7,7 @@
 	"key.sprint.toggle.sprint_in_place": "Toggle Sprint in Place",
 	"key.sprint.toggle.omnidirectional": "Toggle Omnidirectional Sprint",
 	"key.sprint.toggle.sprint_while_sneaking": "Toggle Sprint While Sneaking",
+	"key.sprint.toggle.sprint_speed": "Toggle Custom Sprint Speed",
 	"key.sprint.open_settings": "Open sprint Settings",
 	"message.sprint.blocked": "sprint is disabled on this server",
 	"message.sprint.unavailable": "sprint is disabled in its settings",
@@ -36,6 +37,16 @@
 	"options.sprint.feature.omnidirectional.description": "Sprint in every direction, not only forward, when the sprint key is held or Force Sprint is on. Sprint jumps push you in the direction you move.",
 	"options.sprint.feature.sprint_while_sneaking": "Sprint While Sneaking",
 	"options.sprint.feature.sprint_while_sneaking.description": "Allow starting to sprint while sneaking, with the sprint key, Force Sprint, or by double-tapping forward.",
+	"options.sprint.feature.sprint_speed": "Custom Sprint Speed",
+	"options.sprint.feature.sprint_speed.description": "Sprint at the speed set under Sprint Speed instead of vanilla's: faster or slower on the ground and in the air, and with a matching sprint-jump push. Anti-cheat notices a changed speed more easily than the other features.",
+	"options.sprint.section.sprint_speed": "Sprint Speed",
+	"options.sprint.sprint_speed": "Sprint Speed",
+	"options.sprint.sprint_speed.description": "Sprint speed as a percentage of vanilla sprinting: 100 is vanilla, 200 twice as fast. It applies while Custom Sprint Speed is on.",
+	"options.sprint.sprint_speed.slider": "Drag between %s%% and %s%%, or select the slider and press the arrow keys to change it by %s%%. Type other values in the box next to it.",
+	"options.sprint.sprint_speed.percent": "%s%%",
+	"options.sprint.sprint_speed.unit": "%%",
+	"options.sprint.sprint_speed.input": "Sprint speed in percent",
+	"options.sprint.sprint_speed.input.description": "Type any value in percent, with up to two decimal places, also outside the slider's range. At 0%% you stand still while sprinting, and negative values sprint against the direction you move.",
 	"options.sprint.section.defaults": "Defaults",
 	"options.sprint.singleplayer_default": "Singleplayer Default",
 	"options.sprint.singleplayer_default.description": "The state of Sprint Control restored in singleplayer worlds when a reset applies.",
@@ -62,5 +73,5 @@
 	"options.sprint.servers.remove": "Remove",
 	"options.sprint.servers.hint": "Address, e.g. mc.example.com",
 	"options.sprint.servers.address": "Server address",
-	"modmenu.descriptionTranslation.sprint": "Gives you more control over sprinting: force sprint, sprint when hungry, keep sprinting at walls, sprint in place, omnidirectional sprint, and sprint while sneaking. Off by default, and disabled in multiplayer until you allow it."
+	"modmenu.descriptionTranslation.sprint": "Gives you more control over sprinting: force sprint, sprint when hungry, keep sprinting at walls, sprint in place, omnidirectional sprint, sprint while sneaking, and a custom sprint speed. Off by default, and disabled in multiplayer until you allow it."
 }

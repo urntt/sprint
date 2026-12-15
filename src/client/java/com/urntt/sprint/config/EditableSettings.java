@@ -7,4 +7,7 @@ package com.urntt.sprint.config;
 public interface EditableSettings extends SprintSettings {
 	/** Changes and saves a toggleable behavior setting, including the main toggle. */
 	void set(Toggle toggle, boolean value);
+
+	/** Changes and saves the sprint speed. */
+	void setSprintSpeed(SprintSpeed sprintSpeed);
 }

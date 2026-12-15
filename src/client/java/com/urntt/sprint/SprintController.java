@@ -28,6 +28,9 @@ public final class SprintController {
 		UNAVAILABLE
 	}
 
+	/** The sprint speed factor of vanilla sprinting. */
+	public static final double VANILLA_SPEED_FACTOR = 1.0;
+
 	private final Supplier<SprintSettings> settings;
 	private final Supplier<Optional<EditableSettings>> editable;
 	private Scene scene = Scene.NONE;
@@ -82,6 +85,14 @@ public final class SprintController {
 	public boolean isActive(final Toggle feature) {
 		SprintSettings settings = this.settings.get();
 		return settings.get(Toggle.ENABLED) && settings.get(feature) && this.isAllowed(settings);
+	}
+
+	/**
+	 * Returns the factor that the local player's sprinting movement is multiplied by: the sprint speed while
+	 * {@link Toggle#SPRINT_SPEED} is {@linkplain #isActive(Toggle) active}, and 1, vanilla's speed, otherwise.
+	 */
+	public double sprintSpeedFactor() {
+		return this.isActive(Toggle.SPRINT_SPEED) ? this.settings.get().sprintSpeed().factor() : VANILLA_SPEED_FACTOR;
 	}
 
 	/**

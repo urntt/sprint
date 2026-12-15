@@ -22,11 +22,13 @@ public enum Toggle {
 	/** Sprint in every direction, not only forward. */
 	OMNIDIRECTIONAL(SettingKeys.OMNIDIRECTIONAL),
 	/** Allow starting to sprint while sneaking. */
-	SPRINT_WHILE_SNEAKING(SettingKeys.SPRINT_WHILE_SNEAKING);
+	SPRINT_WHILE_SNEAKING(SettingKeys.SPRINT_WHILE_SNEAKING),
+	/** Sprint at the speed set by {@link SprintSettings#sprintSpeed()} instead of vanilla's. */
+	SPRINT_SPEED(SettingKeys.SPRINT_SPEED);
 
 	/** The sprint features: every toggle except the main toggle. */
 	public static final List<Toggle> FEATURES = List.of(FORCE_SPRINT, IGNORE_HUNGER, KEEP_ON_COLLISION,
-			SPRINT_IN_PLACE, OMNIDIRECTIONAL, SPRINT_WHILE_SNEAKING);
+			SPRINT_IN_PLACE, OMNIDIRECTIONAL, SPRINT_WHILE_SNEAKING, SPRINT_SPEED);
 
 	private final String captionKey;
 

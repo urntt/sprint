@@ -13,10 +13,12 @@ import com.urntt.sprint.config.EditableSettings;
 import com.urntt.sprint.config.MultiplayerMode;
 import com.urntt.sprint.config.SceneRules;
 import com.urntt.sprint.config.SprintConfig;
+import com.urntt.sprint.config.SprintSpeed;
 import com.urntt.sprint.config.SprintValues;
 import com.urntt.sprint.config.Toggle;
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.math.BigDecimal;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.EnumSet;
@@ -42,10 +44,13 @@ public final class SprintLogicGameTest implements FabricClientGameTest {
 	public void runTest(final ClientGameTestContext context) {
 		Path directory = createTempDirectory();
 		checkAddressMatching();
+		checkSprintSpeedRules();
 		checkDefaults(directory);
 		checkTogglesPersist(directory);
+		checkSprintSpeedPersists(directory);
 		checkUpgradeFrom100(directory);
 		checkMainToggle(directory);
+		checkSprintSpeedFactor(directory);
 		checkMultiplayerRules(directory);
 		checkModes(directory);
 		checkWithoutSceneRules();
@@ -76,6 +81,81 @@ public final class SprintLogicGameTest implements FabricClientGameTest {
 		}
 	}
 
+	/**
+	 * Checks the rules of the sprint speed: rounding, the values it accepts, how typed values are parsed and shown,
+	 * and how the slider maps and steps through them, also from values outside its range.
+	 */
+	private static void checkSprintSpeedRules() {
+		checkPercent(new SprintSpeed(12.345), 12.35, "a value should be rounded to two decimal places");
+		checkPercent(new SprintSpeed(-0.004), 0.0, "a value that rounds to zero should be zero");
+		checkPercent(new SprintSpeed(Float.MAX_VALUE), Float.MAX_VALUE, "the largest float should be allowed");
+		checkPercent(new SprintSpeed(-Float.MAX_VALUE), -Float.MAX_VALUE, "the most negative float should be allowed");
+		for (double invalid : List.of(Double.NaN, Double.POSITIVE_INFINITY, Double.NEGATIVE_INFINITY, 1.0E39, -1.0E39)) {
+			checkPercent(new SprintSpeed(invalid), SprintSpeed.DEFAULT_PERCENT, invalid + " should fall back to the default");
+		}
+		check(new SprintSpeed(250).factor() == 2.5, "250% should be a factor of 2.5");
+
+		checkFormat(100, "100");
+		checkFormat(12.5, "12.5");
+		checkFormat(-20, "-20");
+		checkFormat(0, "0");
+		checkFormat(-0.0, "0");
+		checkFormat(1.0E30, "1000000000000000000000000000000");
+
+		checkParse("150", 150);
+		checkParse(" -50 ", -50);
+		checkParse("0", 0);
+		checkParse("-0", 0);
+		checkParse("12.345", 12.35);
+		checkParse(".5", 0.5);
+		checkParse("1.", 1);
+		checkParse("2500", 2500);
+		checkParse(new BigDecimal(Float.MAX_VALUE).toPlainString(), Float.MAX_VALUE);
+		for (String invalid : List.of("", " ", "-", ".", "abc", "1e5", "+5", "1,5", "1.2.3", "--1", "NaN", "Infinity",
+				"1" + "0".repeat(39))) {
+			check(SprintSpeed.parse(invalid).isEmpty(), "'" + invalid + "' should not parse as a sprint speed");
+		}
+
+		check(new SprintSpeed(SprintSpeed.SLIDER_MIN).toSlider() == 0.0, "the slider's lowest value should sit at 0");
+		check(new SprintSpeed(SprintSpeed.SLIDER_MAX).toSlider() == 1.0, "the slider's highest value should sit at 1");
+		check(new SprintSpeed(2500).toSlider() == 1.0, "a value above the slider's range should sit at its end");
+		check(new SprintSpeed(-50).toSlider() == 0.0, "a value below the slider's range should sit at its start");
+		checkPercent(SprintSpeed.fromSlider(0.0), SprintSpeed.SLIDER_MIN, "the slider's start should be its lowest value");
+		checkPercent(SprintSpeed.fromSlider(1.0), SprintSpeed.SLIDER_MAX, "the slider's end should be its highest value");
+		checkPercent(SprintSpeed.fromSlider(new SprintSpeed(150).toSlider()), 150, "a slider position should map back");
+
+		checkSteps(150, Optional.of(151.0), Optional.of(149.0));
+		checkSteps(150.5, Optional.of(151.0), Optional.of(150.0));
+		checkSteps(SprintSpeed.SLIDER_MIN, Optional.of(2.0), Optional.empty());
+		checkSteps(SprintSpeed.SLIDER_MAX, Optional.empty(), Optional.of(999.0));
+		checkSteps(2500, Optional.empty(), Optional.of((double) SprintSpeed.SLIDER_MAX));
+		checkSteps(-50, Optional.of((double) SprintSpeed.SLIDER_MIN), Optional.empty());
+		checkSteps(0.5, Optional.of((double) SprintSpeed.SLIDER_MIN), Optional.empty());
+	}
+
+	private static void checkPercent(final SprintSpeed speed, final double expected, final String message) {
+		check(speed.percent() == expected, message + ", expected " + expected + ", was " + speed.percent());
+	}
+
+	private static void checkFormat(final double percent, final String expected) {
+		String formatted = new SprintSpeed(percent).format();
+		check(formatted.equals(expected), percent + " should be shown as " + expected + ", was " + formatted);
+	}
+
+	private static void checkParse(final String text, final double expected) {
+		Optional<SprintSpeed> parsed = SprintSpeed.parse(text);
+		check(parsed.isPresent() && parsed.get().percent() == expected,
+				"'" + text + "' should parse as " + expected + ", was " + parsed);
+	}
+
+	private static void checkSteps(final double percent, final Optional<Double> next, final Optional<Double> previous) {
+		SprintSpeed speed = new SprintSpeed(percent);
+		check(speed.next().map(SprintSpeed::percent).equals(next),
+				"the step above " + percent + " should be " + next + ", was " + speed.next());
+		check(speed.previous().map(SprintSpeed::percent).equals(previous),
+				"the step below " + percent + " should be " + previous + ", was " + speed.previous());
+	}
+
 	private static void checkMatch(final String entry, final String address, final boolean expected) {
 		check(ServerAddresses.matches(entry, address) == expected,
 				"'" + entry + "' should " + (expected ? "" : "not ") + "match '" + address + "'");
@@ -99,6 +179,8 @@ public final class SprintLogicGameTest implements FabricClientGameTest {
 		check(scene.servers().isEmpty(), "the server list should be empty by default");
 		check(SprintValues.copyOf(config).equals(SprintValues.DEFAULTS),
 				"a new configuration should hold the defaults, was " + SprintValues.copyOf(config));
+		check(config.sprintSpeed().equals(SprintSpeed.DEFAULT), "the sprint speed should be vanilla's by default");
+		check(SprintSpeed.DEFAULT.percent() == 100, "the default sprint speed should be 100%");
 		check(config.storedMode() == null, "no mode should be chosen by default");
 		check(Files.exists(directory.resolve("defaults.json")), "a missing config file should be created");
 	}
@@ -121,6 +203,62 @@ public final class SprintLogicGameTest implements FabricClientGameTest {
 			check(config.get(toggle) == !before, toggle + " should be flipped");
 			config.set(toggle, before);
 		}
+	}
+
+	/**
+	 * The sprint speed is saved as typed, also outside the slider's range, at zero, and below zero. A file without it,
+	 * from before 1.2.0, gets the default, and so does a value outside the {@code float} range.
+	 */
+	private static void checkSprintSpeedPersists(final Path directory) {
+		Path path = directory.resolve("speed.json");
+		SprintConfig config = SprintConfig.load(path);
+		for (double percent : List.of(2500.0, 0.0, -12.5, 37.25)) {
+			config.setSprintSpeed(new SprintSpeed(percent));
+			check(SprintConfig.load(path).sprintSpeed().percent() == percent, percent + "% should be saved");
+			check(JsonParser.parseString(read(path)).getAsJsonObject().get("sprintSpeed").getAsDouble() == percent,
+					"the file should hold the sprint speed " + percent);
+		}
+
+		write(path, "{\"enabled\": true, \"features\": {\"force_sprint\": {\"enabled\": true}}}");
+		SprintConfig before = SprintConfig.load(path);
+		check(before.sprintSpeed().equals(SprintSpeed.DEFAULT), "a file without a sprint speed should get the default");
+		check(!before.get(Toggle.SPRINT_SPEED), "a file without the sprint speed feature should have it off");
+		check(read(path).contains("\"sprintSpeed\": 100.0"), "the default sprint speed should be written to the file");
+
+		write(path, "{\"sprintSpeed\": 1.0E39}");
+		check(SprintConfig.load(path).sprintSpeed().equals(SprintSpeed.DEFAULT),
+				"a sprint speed outside the float range should fall back to the default");
+	}
+
+	/**
+	 * The sprint speed only changes sprinting while its feature is active: the feature and the main toggle are on and
+	 * the scene is allowed. Otherwise the factor is vanilla's.
+	 */
+	private static void checkSprintSpeedFactor(final Path directory) {
+		SprintConfig config = SprintConfig.load(directory.resolve("factor.json"));
+		config.setSprintSpeed(new SprintSpeed(250));
+		SprintController controller = new SprintController(config::effective, config::editable);
+		config.setMode(ConfigMode.CUSTOM);
+		check(controller.sprintSpeedFactor() == 1.0, "the factor should be vanilla's outside a world");
+		controller.onJoin(Scene.SINGLEPLAYER);
+		config.set(Toggle.SPRINT_SPEED, true);
+		check(controller.sprintSpeedFactor() == 1.0, "the factor should be vanilla's while the main toggle is off");
+		config.set(Toggle.ENABLED, true);
+		check(controller.sprintSpeedFactor() == 2.5, "the factor should follow the sprint speed while active");
+		config.set(Toggle.SPRINT_SPEED, false);
+		check(controller.sprintSpeedFactor() == 1.0, "the factor should be vanilla's while the feature is off");
+		config.set(Toggle.SPRINT_SPEED, true);
+		config.setSprintSpeed(new SprintSpeed(-40));
+		check(controller.sprintSpeedFactor() == -0.4, "a negative sprint speed should give a negative factor");
+
+		controller.onJoin(SERVER_A);
+		check(controller.sprintSpeedFactor() == 1.0, "the factor should be vanilla's on a ruled-out server");
+		config.setMultiplayerMode(MultiplayerMode.BLACKLIST);
+		check(controller.sprintSpeedFactor() == -0.4, "the factor should follow the sprint speed on an allowed server");
+		config.setMode(ConfigMode.DISABLED);
+		check(controller.sprintSpeedFactor() == 1.0, "the factor should be vanilla's in disabled mode");
+		check(SprintValues.DISABLED.sprintSpeed().equals(SprintSpeed.DEFAULT), "disabled mode should apply vanilla's speed");
+		controller.onDisconnect();
 	}
 
 	/**
@@ -147,6 +285,7 @@ public final class SprintLogicGameTest implements FabricClientGameTest {
 		check(config.get(Toggle.ENABLED), "a 1.0.0 file should keep its features active with the main toggle on");
 		check(!config.get(Toggle.FORCE_SPRINT) && config.get(Toggle.OMNIDIRECTIONAL), "feature states should be kept");
 		check(!config.get(Toggle.SPRINT_IN_PLACE), "a missing feature should get its default");
+		check(config.sprintSpeed().equals(SprintSpeed.DEFAULT), "a 1.0.0 file should get the default sprint speed");
 		SceneRules scene = config.sceneRules();
 		check(scene.resetOnWorldExit(), "existing scene rules should be kept");
 		check(!scene.singleplayerDefault() && !scene.multiplayerDefault(),
@@ -346,6 +485,7 @@ public final class SprintLogicGameTest implements FabricClientGameTest {
 	/** Editable settings without scene rules, standing in for OneConfig's, which only exist while it is installed. */
 	private static final class SettingsWithoutSceneRules implements EditableSettings {
 		private final Set<Toggle> enabled = EnumSet.noneOf(Toggle.class);
+		private SprintSpeed sprintSpeed = SprintValues.ONECONFIG_DEFAULTS.sprintSpeed();
 
 		SettingsWithoutSceneRules() {
 			this.enabled.addAll(SprintValues.ONECONFIG_DEFAULTS.enabled());
@@ -363,6 +503,16 @@ public final class SprintLogicGameTest implements FabricClientGameTest {
 			} else {
 				this.enabled.remove(toggle);
 			}
+		}
+
+		@Override
+		public SprintSpeed sprintSpeed() {
+			return this.sprintSpeed;
+		}
+
+		@Override
+		public void setSprintSpeed(final SprintSpeed sprintSpeed) {
+			this.sprintSpeed = sprintSpeed;
 		}
 
 		@Override

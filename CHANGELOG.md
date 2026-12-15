@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- Add **Custom Sprint Speed**, a feature that is off by default, with its own toggle key, unbound by default. While it is on, sprinting on the ground, in the air, and sprint jumps move you at the **Sprint Speed** you set, a percentage of the vanilla sprint speed (100% by default). Its slider covers 1% to 1000%, and the arrow keys change it by 1%; the box next to it accepts any other value, including 0 and negative values, which sprint backwards. Swimming, elytra flight, creative flight, and riding stay vanilla. In OneConfig mode, OneConfig manages the feature and the speed, which it shows as a number box that takes any value.
+
 ## [1.1.1+26.4] - 2026-12-13
 
 ### Changed

@@ -35,6 +35,9 @@ public final class OneConfigBridge {
 	public static final String SPRINT_IN_PLACE_PROPERTY = "sprintInPlace";
 	public static final String OMNIDIRECTIONAL_PROPERTY = "omnidirectional";
 	public static final String SPRINT_WHILE_SNEAKING_PROPERTY = "sprintWhileSneaking";
+	public static final String CUSTOM_SPRINT_SPEED_PROPERTY = "customSprintSpeed";
+	/** The sprint speed in percent, a float. */
+	public static final String SPRINT_SPEED_PROPERTY = "sprintSpeed";
 
 	private static @Nullable Supplier<EditableSettings> settings;
 	private static @Nullable Runnable openOneConfig;
@@ -63,6 +66,7 @@ public final class OneConfigBridge {
 			case SPRINT_IN_PLACE -> SPRINT_IN_PLACE_PROPERTY;
 			case OMNIDIRECTIONAL -> OMNIDIRECTIONAL_PROPERTY;
 			case SPRINT_WHILE_SNEAKING -> SPRINT_WHILE_SNEAKING_PROPERTY;
+			case SPRINT_SPEED -> CUSTOM_SPRINT_SPEED_PROPERTY;
 		};
 	}
 

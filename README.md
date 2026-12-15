@@ -6,7 +6,7 @@ A simple client-side Fabric mod for Minecraft: Java Edition that gives the playe
 
 **This mod is disabled in multiplayer by default.** In custom mode, it stays off on every server until you allow servers in the multiplayer settings on its configuration screen. In OneConfig mode, the mod is off until you turn it on in OneConfig, and then it applies on every server you join.
 
-This mod changes player movement. Servers that run anti-cheat systems may detect it, which can get your movement set back, get you kicked, or get you banned, and using it may break a server's rules. Some servers and game modes forbid exactly these changes. **The mod does not try to hide itself from or bypass any anti-cheat.** Check each server's rules before enabling it there. Use it in multiplayer at your own risk.
+This mod changes player movement. Servers that run anti-cheat systems may detect it, which can get your movement set back, get you kicked, or get you banned, and using it may break a server's rules. A custom sprint speed is the easiest of its changes to detect. Some servers and game modes forbid exactly these changes. **The mod does not try to hide itself from or bypass any anti-cheat.** Check each server's rules before enabling it there. Use it in multiplayer at your own risk.
 
 ## Features
 
@@ -20,8 +20,9 @@ The mod is off until you turn on **Sprint Control**, its main toggle. While it i
 | Sprint in Place | Off | Standing still no longer stops your sprint, and with the sprint key held or Force Sprint on you start sprinting without moving. Jumping in place does not push you forward. |
 | Omnidirectional Sprint | Off | With the sprint key held or Force Sprint on, you sprint in every direction, not only forward. Sprint jumps push you in the direction you move. |
 | Sprint While Sneaking | Off | You can start sprinting while sneaking, with the sprint key, Force Sprint, or by double-tapping forward. |
+| Custom Sprint Speed | Off | Sprinting moves you at the **Sprint Speed** you set, a percentage of the vanilla sprint speed (100% by default). It applies on the ground, in the air, and to sprint jumps. 0% keeps you in place while sprinting, and a negative speed sprints backwards. |
 
-Everything else about sprinting stays vanilla. For example, blindness, using an item, or flying with an elytra still prevent sprinting, and swimming follows the vanilla rules.
+Everything else about sprinting stays vanilla. For example, blindness, using an item, or flying with an elytra still prevent sprinting, and swimming follows the vanilla rules. The custom sprint speed does not change swimming, elytra flight, creative flight, riding, or the field of view.
 
 ## Installation
 
@@ -65,6 +66,7 @@ The mod's own settings are saved to `config/sprint.json` as soon as you change t
 | --- | --- | --- |
 | Sprint Control | Off | The main toggle, the same one its toggle key switches. The features only work while it is on. |
 | Features | See [Features](#features) | The state of each feature, the same ones their toggle keys switch. |
+| Sprint Speed | 100% | The speed of Custom Sprint Speed, as a percentage of the vanilla sprint speed. Drag the slider between 1% and 1000%, or select it and press the left and right arrow keys to change it by 1%. Type any other value, with up to two decimal places, into the box next to it, including 0 and negative values; text that is not a number turns red and changes nothing. In OneConfig, the speed is a number box without a slider, which also takes any value. |
 | Singleplayer Default | Off | The state of Sprint Control a reset restores in singleplayer worlds, including worlds you open to LAN. |
 | Server Default | Off | The state of Sprint Control a reset restores on servers that the multiplayer mode allows. |
 | Reset on World Exit | Off | Every world starts from its default state instead of keeping the last state. |
@@ -92,7 +94,7 @@ Build the mod:
 
 The jar is written to `build/libs/`.
 
-Run the client game tests, which start Minecraft and check every feature against vanilla behavior, the main toggle, force sprint after respawning, teleporting, changing dimension and rejoining a world, the key bindings, the configuration modes and settings screens, the reset rules, the multiplayer modes on a local dedicated server, and the saved configuration:
+Run the client game tests, which start Minecraft and check every feature against vanilla behavior (the custom sprint speed by comparing sprint distances with vanilla's at several speeds), the main toggle, force sprint after respawning, teleporting, changing dimension and rejoining a world, the key bindings, the configuration modes and settings screens, the reset rules, the multiplayer modes on a local dedicated server, and the saved configuration:
 
 ```bash
 ./gradlew runClientGameTest

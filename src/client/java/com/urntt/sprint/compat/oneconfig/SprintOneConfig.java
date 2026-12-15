@@ -5,16 +5,18 @@ import com.urntt.sprint.compat.OneConfigBridge;
 import com.urntt.sprint.config.EditableSettings;
 import com.urntt.sprint.config.SceneRules;
 import com.urntt.sprint.config.SettingKeys;
+import com.urntt.sprint.config.SprintSpeed;
 import com.urntt.sprint.config.SprintValues;
 import com.urntt.sprint.config.Toggle;
 import org.jspecify.annotations.Nullable;
 import org.polyfrost.oneconfig.api.config.v1.Config;
 import org.polyfrost.oneconfig.api.config.v1.annotations.MasterToggle;
+import org.polyfrost.oneconfig.api.config.v1.annotations.Number;
 import org.polyfrost.oneconfig.api.config.v1.annotations.Switch;
 
 /**
- * The settings OneConfig manages in OneConfig mode: the main toggle on the mod's card, off by default, and the
- * features, with the same defaults as the mod's own. There are no defaults, reset rules, or multiplayer rules;
+ * The settings OneConfig manages in OneConfig mode: the main toggle on the mod's card, off by default, the features,
+ * and the sprint speed, with the same defaults as the mod's own. There are no defaults, reset rules, or multiplayer rules;
  * OneConfig's profiles take their place, so once the toggle is on, the mod applies in singleplayer and on every
  * server. Titles, descriptions, and subcategories are the mod's translation keys, which OneConfig translates.
  */
@@ -62,6 +64,26 @@ public final class SprintOneConfig extends Config implements EditableSettings {
 			subcategory = SettingKeys.SECTION_FEATURES)
 	public boolean sprintWhileSneaking = SprintValues.ONECONFIG_DEFAULTS.get(Toggle.SPRINT_WHILE_SNEAKING);
 
+	@Switch(
+			title = SettingKeys.SPRINT_SPEED,
+			description = SettingKeys.SPRINT_SPEED + SettingKeys.DESCRIPTION,
+			subcategory = SettingKeys.SECTION_FEATURES)
+	public boolean customSprintSpeed = SprintValues.ONECONFIG_DEFAULTS.get(Toggle.SPRINT_SPEED);
+
+	/**
+	 * The sprint speed in percent, as a number box without a slider: the box next to a OneConfig slider limits typed
+	 * values to the slider's range (verified with 1.11.2), while the speed may lie outside it. {@link SprintSpeed} rounds
+	 * what it reads.
+	 */
+	@Number(
+			title = SettingKeys.SPRINT_SPEED_VALUE,
+			description = SettingKeys.SPRINT_SPEED_VALUE + SettingKeys.DESCRIPTION,
+			subcategory = SettingKeys.SECTION_SPRINT_SPEED,
+			unit = SettingKeys.SPRINT_SPEED_UNIT,
+			min = -SprintSpeed.LIMIT,
+			max = SprintSpeed.LIMIT)
+	public float sprintSpeed = (float) SprintValues.ONECONFIG_DEFAULTS.sprintSpeed().percent();
+
 	public SprintOneConfig() {
 		super(OneConfigBridge.CONFIG_FILE_NAME, ICON_PATH, SprintClient.MOD_ID, Category.UTILITY);
 	}
@@ -76,6 +98,7 @@ public final class SprintOneConfig extends Config implements EditableSettings {
 			case SPRINT_IN_PLACE -> this.sprintInPlace;
 			case OMNIDIRECTIONAL -> this.omnidirectional;
 			case SPRINT_WHILE_SNEAKING -> this.sprintWhileSneaking;
+			case SPRINT_SPEED -> this.customSprintSpeed;
 		};
 	}
 
@@ -87,6 +110,18 @@ public final class SprintOneConfig extends Config implements EditableSettings {
 	@Override
 	public void set(final Toggle toggle, final boolean value) {
 		this.getTree().getProp(OneConfigBridge.property(toggle)).setAs(value);
+		this.save();
+	}
+
+	@Override
+	public SprintSpeed sprintSpeed() {
+		return new SprintSpeed(this.sprintSpeed);
+	}
+
+	/** Writes through the property and saves, like {@link #set(Toggle, boolean)}. */
+	@Override
+	public void setSprintSpeed(final SprintSpeed sprintSpeed) {
+		this.getTree().getProp(OneConfigBridge.SPRINT_SPEED_PROPERTY).setAs((float) sprintSpeed.percent());
 		this.save();
 	}
 

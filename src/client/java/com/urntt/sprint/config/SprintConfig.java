@@ -135,6 +135,17 @@ public final class SprintConfig implements EditableSettings {
 	}
 
 	@Override
+	public SprintSpeed sprintSpeed() {
+		return new SprintSpeed(this.settings.sprintSpeed);
+	}
+
+	@Override
+	public void setSprintSpeed(final SprintSpeed sprintSpeed) {
+		this.settings.sprintSpeed = sprintSpeed.percent();
+		this.save();
+	}
+
+	@Override
 	public SceneRules sceneRules() {
 		Settings s = this.settings;
 		return new SceneRules(s.singleplayerDefault, s.multiplayerDefault, s.resetOnWorldExit, s.resetOnGameExit,
@@ -204,6 +215,8 @@ public final class SprintConfig implements EditableSettings {
 		/** The main toggle; {@code null} only in a file from 1.0.0. */
 		private @Nullable Boolean enabled;
 		private Map<String, FeatureSettings> features = new LinkedHashMap<>();
+		/** The sprint speed in percent of vanilla sprinting. */
+		private double sprintSpeed = SprintValues.DEFAULTS.sprintSpeed().percent();
 		private boolean singleplayerDefault = SceneRules.DEFAULTS.singleplayerDefault();
 		private boolean multiplayerDefault = SceneRules.DEFAULTS.multiplayerDefault();
 		private boolean resetOnWorldExit = SceneRules.DEFAULTS.resetOnWorldExit();
@@ -221,8 +234,9 @@ public final class SprintConfig implements EditableSettings {
 
 		/**
 		 * Fills in the main toggle and missing features, drops unknown features and the per-feature defaults of 1.0.0,
-		 * replaces values Gson could not map (unknown multiplayer mode names, missing objects), and tidies the server
-		 * list. An unknown or missing configuration mode stays {@code null}, which counts as no choice.
+		 * applies the rules of {@link SprintSpeed} to the sprint speed, replaces values Gson could not map (unknown
+		 * multiplayer mode names, missing objects), and tidies the server list. An unknown or missing configuration mode
+		 * stays {@code null}, which counts as no choice.
 		 */
 		private void normalize() {
 			if (this.enabled == null) {
@@ -241,6 +255,7 @@ public final class SprintConfig implements EditableSettings {
 				normalized.put(feature.id(), settings);
 			}
 			this.features = normalized;
+			this.sprintSpeed = new SprintSpeed(this.sprintSpeed).percent();
 
 			if (this.multiplayerMode == null) {
 				this.multiplayerMode = SceneRules.DEFAULTS.multiplayerMode();

@@ -4,11 +4,13 @@ import com.urntt.sprint.SprintClient;
 import com.urntt.sprint.compat.OneConfigBridge;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.function.Consumer;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.CycleButton;
+import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.options.OptionsSubScreen;
@@ -23,6 +25,10 @@ import org.jspecify.annotations.Nullable;
  */
 public final class SprintConfigScreen extends OptionsSubScreen {
 	private static final Component MULTIPLAYER_WARNING = Component.translatable(SettingKeys.MULTIPLAYER_WARNING);
+	/** Room for every value a {@code float} holds, written out with its sign and two decimal places. */
+	private static final int MAX_SPRINT_SPEED_INPUT_LENGTH = 64;
+	/** The colour of a typed sprint speed that is not a valid value, which leaves the setting unchanged. */
+	private static final int INVALID_TEXT_COLOR = 0xFFFF5555;
 
 	private final SprintConfig config = SprintClient.config();
 
@@ -47,6 +53,7 @@ public final class SprintConfigScreen extends OptionsSubScreen {
 
 		this.addToggles(SettingKeys.SECTION_CURRENT, shown, editable, List.of(Toggle.ENABLED));
 		this.addToggles(SettingKeys.SECTION_FEATURES, shown, editable, Toggle.FEATURES);
+		this.addSprintSpeed(shown.sprintSpeed(), editable);
 
 		SceneRules rules = shown.sceneRules();
 		if (rules != null) {
@@ -80,6 +87,42 @@ public final class SprintConfigScreen extends OptionsSubScreen {
 				.build();
 		servers.active = editable;
 		this.addGroup(SettingKeys.SECTION_MULTIPLAYER, List.of(multiplayerMode, servers));
+	}
+
+	/**
+	 * Adds the sprint speed: a slider for whole percentages within its range, and a box for typing any value, which
+	 * may lie outside that range, be zero, or be negative. Each shows what the other sets.
+	 */
+	private void addSprintSpeed(final SprintSpeed speed, final boolean editable) {
+		Component inputName = Component.translatable(SettingKeys.SPRINT_SPEED_INPUT);
+		EditBox input = new EditBox(this.font, Button.DEFAULT_WIDTH, Button.DEFAULT_HEIGHT, inputName);
+		SprintSpeedSlider slider = new SprintSpeedSlider(speed, value -> {
+			this.config.setSprintSpeed(value);
+			input.setValue(value.format());
+		});
+		slider.setTooltip(Tooltip.create(CommonComponents.joinLines(
+				Component.translatable(SettingKeys.SPRINT_SPEED_VALUE + SettingKeys.DESCRIPTION),
+				Component.translatable(SettingKeys.SPRINT_SPEED_SLIDER, SprintSpeed.SLIDER_MIN, SprintSpeed.SLIDER_MAX,
+						SprintSpeed.SLIDER_STEP))));
+		slider.active = editable;
+
+		input.setMaxLength(MAX_SPRINT_SPEED_INPUT_LENGTH);
+		input.setValue(speed.format());
+		input.setHint(inputName);
+		input.setTooltip(Tooltip.create(Component.translatable(SettingKeys.SPRINT_SPEED_INPUT + SettingKeys.DESCRIPTION)));
+		input.setResponder(text -> {
+			Optional<SprintSpeed> typed = SprintSpeed.parse(text);
+			input.setTextColor(typed.isPresent() ? EditBox.DEFAULT_TEXT_COLOR : INVALID_TEXT_COLOR);
+			// The slider writes its value into the box, which must not save that value a second time.
+			typed.filter(value -> !value.equals(this.config.sprintSpeed())).ifPresent(value -> {
+				this.config.setSprintSpeed(value);
+				slider.show(value);
+			});
+		});
+		input.active = editable;
+		input.setEditable(editable);
+
+		this.addGroup(SettingKeys.SECTION_SPRINT_SPEED, List.of(slider, input));
 	}
 
 	private CycleButton<ConfigMode> createModeButton(final ConfigMode mode) {

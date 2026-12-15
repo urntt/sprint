@@ -15,6 +15,7 @@ public final class SettingKeys {
 
 	public static final String SECTION_CURRENT = PREFIX + "section.current";
 	public static final String SECTION_FEATURES = PREFIX + "section.features";
+	public static final String SECTION_SPRINT_SPEED = PREFIX + "section.sprint_speed";
 	public static final String SECTION_DEFAULTS = PREFIX + "section.defaults";
 	public static final String SECTION_RESET = PREFIX + "section.reset";
 	public static final String SECTION_MULTIPLAYER = PREFIX + "section.multiplayer";
@@ -26,6 +27,18 @@ public final class SettingKeys {
 	public static final String SPRINT_IN_PLACE = FEATURE + "sprint_in_place";
 	public static final String OMNIDIRECTIONAL = FEATURE + "omnidirectional";
 	public static final String SPRINT_WHILE_SNEAKING = FEATURE + "sprint_while_sneaking";
+	public static final String SPRINT_SPEED = FEATURE + "sprint_speed";
+
+	/** The sprint speed slider, whose caption is followed by the value. */
+	public static final String SPRINT_SPEED_VALUE = PREFIX + "sprint_speed";
+	/** How to use the sprint speed slider, with its range and step as arguments. */
+	public static final String SPRINT_SPEED_SLIDER = PREFIX + "sprint_speed.slider";
+	/** The box for typing the sprint speed. */
+	public static final String SPRINT_SPEED_INPUT = PREFIX + "sprint_speed.input";
+	/** The sprint speed with its unit, for example "150%". */
+	public static final String SPRINT_SPEED_PERCENT = PREFIX + "sprint_speed.percent";
+	/** The unit of the sprint speed on OneConfig's page. */
+	public static final String SPRINT_SPEED_UNIT = PREFIX + "sprint_speed.unit";
 
 	public static final String SINGLEPLAYER_DEFAULT = PREFIX + "singleplayer_default";
 	public static final String MULTIPLAYER_DEFAULT = PREFIX + "multiplayer_default";

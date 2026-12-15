@@ -24,6 +24,10 @@ final class Arena {
 	static final int SETTLE_TICKS = 10;
 	/** Ticks of running before a jump, enough to reach full sprint speed. */
 	private static final int RUN_UP_TICKS = 15;
+	/** The direction the player faces at the start: south, as the teleport in {@link #reset()} turns it. */
+	private static final float START_Y_ROT = 0.0F;
+	/** The opposite direction, which {@link #reset()} turns the player to before teleporting it. */
+	private static final float AWAY_Y_ROT = 180.0F;
 
 	private final ClientGameTestContext context;
 	private final TestServerContext server;
@@ -62,12 +66,22 @@ final class Arena {
 
 	/**
 	 * Releases all movement keys, teleports the player to the start facing south, and waits until it stands there.
+	 * <p>
+	 * It waits for the teleport itself, not only for the player to stand on the start block. A player that already
+	 * stands there, for example after jumping in place, would pass that check before the teleport arrives, and the
+	 * teleport would then arrive during the next scenario. The teleport resets the player's vertical movement, so a
+	 * late one changes whether the first tick of the next movement counts as on the ground, and with it how fast that
+	 * tick accelerates (measured: 1.1% more distance over 20 ticks). Turning the player away on the client first makes
+	 * facing south again the sign that the teleport has arrived.
 	 */
 	void reset() {
 		releaseMovementKeys(this.context);
 		this.waitUntilStill();
-		this.server.runCommand("tp @a %d %d %d 0 0".formatted(this.start.getX(), this.start.getY(), this.start.getZ()));
-		this.context.waitFor(client -> client.player.blockPosition().equals(this.start));
+		this.context.runOnClient(client -> client.player.setYRot(AWAY_Y_ROT));
+		this.server.runCommand("tp @a %d %d %d %s 0".formatted(
+				this.start.getX(), this.start.getY(), this.start.getZ(), START_Y_ROT));
+		this.context.waitFor(client -> client.player.getYRot() == START_Y_ROT
+				&& client.player.blockPosition().equals(this.start));
 		this.waitUntilStill();
 	}
 
@@ -132,6 +146,21 @@ final class Arena {
 	final void checkDoesNotSprint(final String situation, final Function<Options, KeyMapping>... keys) {
 		this.reset();
 		check(!this.sprintsWhileHolding(situation, keys), "expected not to sprint " + situation);
+	}
+
+	/**
+	 * Holds {@code keys} from the start for {@code ticks} ticks and returns how far the player moved.
+	 */
+	@SafeVarargs
+	final Vec3 move(final String situation, final int ticks, final Function<Options, KeyMapping>... keys) {
+		this.reset();
+		Vec3 before = this.position();
+		List.of(keys).forEach(key -> this.context.getInput().holdKey(key));
+		this.context.waitTicks(ticks);
+		Vec3 displacement = this.position().subtract(before);
+		List.of(keys).forEach(key -> this.context.getInput().releaseKey(key));
+		LOGGER.info("Moving {} for {} ticks: moved {}", situation, ticks, displacement);
+		return displacement;
 	}
 
 	/**

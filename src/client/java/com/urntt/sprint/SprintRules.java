@@ -2,6 +2,7 @@ package com.urntt.sprint;
 
 import com.urntt.sprint.config.Toggle;
 import net.minecraft.client.player.ClientInput;
+import net.minecraft.client.player.LocalPlayer;
 
 /**
  * The sprint rules shared by the mixins. Vanilla only lets the local player sprint forward; these rules decide when the
@@ -31,6 +32,18 @@ public final class SprintRules {
 	 */
 	public static boolean allowsNonForwardSprint(final ClientInput input) {
 		return isMoving(input) ? isActive(Toggle.OMNIDIRECTIONAL) : isActive(Toggle.SPRINT_IN_PLACE);
+	}
+
+	/**
+	 * Returns the factor that the local player's horizontal sprinting movement is multiplied by: the sprint speed's
+	 * factor while that feature is active and the player is run sprinting, and 1 otherwise. Creative flight and riding
+	 * keep vanilla's speed; swimming and gliding never reach the movement this factor applies to.
+	 */
+	public static double sprintSpeedFactor(final LocalPlayer player) {
+		if (!player.isSprinting() || player.getAbilities().flying || player.isPassenger()) {
+			return SprintController.VANILLA_SPEED_FACTOR;
+		}
+		return SprintClient.controller().sprintSpeedFactor();
 	}
 
 	/** Same test as vanilla's private {@code LocalPlayer.isMoving()}. */

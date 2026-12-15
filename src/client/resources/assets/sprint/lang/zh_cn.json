@@ -7,6 +7,7 @@
 	"key.sprint.toggle.sprint_in_place": "切换原地保持疾跑",
 	"key.sprint.toggle.omnidirectional": "切换全方向疾跑",
 	"key.sprint.toggle.sprint_while_sneaking": "切换潜行时可疾跑",
+	"key.sprint.toggle.sprint_speed": "切换自定义疾跑速度",
 	"key.sprint.open_settings": "打开 sprint 设置",
 	"message.sprint.blocked": "sprint：此服务器已禁用",
 	"message.sprint.unavailable": "sprint：已在设置中禁用",
@@ -36,6 +37,16 @@
 	"options.sprint.feature.omnidirectional.description": "按住疾跑键或开启强制疾跑时，向任意方向移动都能疾跑，而不只是向前。疾跑跳跃会朝移动方向加速。",
 	"options.sprint.feature.sprint_while_sneaking": "潜行时可疾跑",
 	"options.sprint.feature.sprint_while_sneaking.description": "潜行时也能开始疾跑，无论是按疾跑键、开启强制疾跑还是双击前进键。",
+	"options.sprint.feature.sprint_speed": "自定义疾跑速度",
+	"options.sprint.feature.sprint_speed.description": "按“疾跑速度”的设定疾跑，而不是原版速度：地面和空中跑得更快或更慢，疾跑跳的推力也随之变化。反作弊比其他功能更容易察觉速度的变化。",
+	"options.sprint.section.sprint_speed": "疾跑速度",
+	"options.sprint.sprint_speed": "疾跑速度",
+	"options.sprint.sprint_speed.description": "疾跑速度，以原版疾跑的百分比表示：100 为原版，200 为两倍速。开启“自定义疾跑速度”时生效。",
+	"options.sprint.sprint_speed.slider": "可在 %s%% 到 %s%% 之间拖动，或选中滑块后用方向键每次调整 %s%%。其他数值请在旁边的输入框里输入。",
+	"options.sprint.sprint_speed.percent": "%s%%",
+	"options.sprint.sprint_speed.unit": "%%",
+	"options.sprint.sprint_speed.input": "疾跑速度（百分比）",
+	"options.sprint.sprint_speed.input.description": "可输入任意百分比，最多两位小数，也可以超出滑块的范围。0%% 时疾跑会停在原地；负数会让疾跑朝移动方向的反方向前进。",
 	"options.sprint.section.defaults": "默认值",
 	"options.sprint.singleplayer_default": "单人模式默认启用",
 	"options.sprint.singleplayer_default.description": "需要恢复默认时，单人世界里疾跑控制恢复成的状态。",
@@ -62,5 +73,5 @@
 	"options.sprint.servers.remove": "删除",
 	"options.sprint.servers.hint": "地址，例如 mc.example.com",
 	"options.sprint.servers.address": "服务器地址",
-	"modmenu.descriptionTranslation.sprint": "让你更好地控制疾跑：强制疾跑、饥饿时可疾跑、撞墙不停止疾跑、原地保持疾跑、全方向疾跑、潜行时可疾跑。默认关闭，在你允许之前不会在多人游戏中生效。"
+	"modmenu.descriptionTranslation.sprint": "让你更好地控制疾跑：强制疾跑、饥饿时可疾跑、撞墙不停止疾跑、原地保持疾跑、全方向疾跑、潜行时可疾跑、自定义疾跑速度。默认关闭，在你允许之前不会在多人游戏中生效。"
 }

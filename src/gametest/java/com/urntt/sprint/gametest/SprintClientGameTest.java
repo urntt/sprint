@@ -18,6 +18,7 @@ import com.urntt.sprint.compat.OneConfigBridge;
 import com.urntt.sprint.config.ConfigMode;
 import com.urntt.sprint.config.MultiplayerMode;
 import com.urntt.sprint.config.SprintConfigScreen;
+import com.urntt.sprint.config.SprintSpeed;
 import com.urntt.sprint.config.Toggle;
 import java.awt.image.BufferedImage;
 import java.io.IOException;
@@ -25,6 +26,7 @@ import java.io.Reader;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.function.Predicate;
@@ -63,6 +65,20 @@ public final class SprintClientGameTest implements FabricClientGameTest {
 	private static final double MIN_JUMP_DISTANCE_RATIO = 0.9;
 	/** A jump in place must not move the player further than this. */
 	private static final double MAX_JUMP_IN_PLACE_DRIFT = 0.1;
+	/** Ticks the sprint speed checks run for, from standing still. */
+	private static final int SPEED_TICKS = 20;
+	/** Sprint speeds checked against vanilla: faster, slower, standing still, and backward. */
+	private static final List<Double> CHECKED_SPRINT_SPEEDS = List.of(200.0, 50.0, 0.0, -100.0);
+	/** The sprint speed checked in OneConfig mode. */
+	private static final double ONECONFIG_SPRINT_SPEED = 200.0;
+	/** Sprint speeds OneConfig must keep: outside the slider's range, negative, and with rounding in a float. */
+	private static final List<Double> ONECONFIG_KEPT_SPRINT_SPEEDS = List.of(2500.0, -50.5, 12.34);
+	/**
+	 * Largest difference between a horizontal movement and vanilla's multiplied by the sprint speed, relative to
+	 * vanilla's. Every horizontal push of sprinting is multiplied by the same factor, so the movement scales exactly
+	 * but for rounding.
+	 */
+	private static final double MAX_SPEED_RATIO_ERROR = 1.0E-6;
 	/** Ticks OneConfig's mod list needs to open and draw its cards. */
 	private static final int ONECONFIG_OPEN_TICKS = 20;
 	/** Ticks to wait for OneConfig's file to hold a change. */
@@ -109,6 +125,7 @@ public final class SprintClientGameTest implements FabricClientGameTest {
 			checkSprintInPlace(context, arena);
 			checkOmnidirectional(context, arena);
 			checkSprintWhileSneaking(context, arena);
+			checkSprintSpeed(context, arena);
 			checkToggleKeys(context);
 			checkKeysInOtherModes(context, arena);
 			checkSettingsKey(context);
@@ -287,6 +304,62 @@ public final class SprintClientGameTest implements FabricClientGameTest {
 	}
 
 	/**
+	 * Measures running and sprint jumping at vanilla's speed first, with the feature off, then at each checked sprint
+	 * speed, which must multiply the horizontal movement by exactly its factor and leave the vertical movement alone.
+	 * Walking without sprinting and the mod turned off by the main toggle keep vanilla's speed.
+	 */
+	private static void checkSprintSpeed(final ClientGameTestContext context, final Arena arena) {
+		enableOnly(context, Toggle.FORCE_SPRINT);
+		configure(context, config -> config.setSprintSpeed(new SprintSpeed(CHECKED_SPRINT_SPEEDS.getFirst())));
+		Vec3 vanillaRun = arena.move("forward at vanilla's sprint speed", SPEED_TICKS, options -> options.keyUp);
+		Vec3 vanillaJump = arena.sprintJump("forward at vanilla's sprint speed", options -> options.keyUp);
+		enableOnly(context);
+		Vec3 vanillaWalk = arena.move("forward without sprinting", SPEED_TICKS, options -> options.keyUp);
+		check(vanillaWalk.z < vanillaRun.z, "sprinting should be faster than walking, walked " + vanillaWalk
+				+ ", ran " + vanillaRun);
+
+		enableOnly(context, Toggle.FORCE_SPRINT);
+		pressToggleKey(context, Toggle.SPRINT_SPEED);
+		check(isEnabled(context, Toggle.SPRINT_SPEED), "toggle key should enable custom sprint speed");
+		context.takeScreenshot("sprint-speed-toggled-on");
+		for (double percent : CHECKED_SPRINT_SPEEDS) {
+			configure(context, config -> config.setSprintSpeed(new SprintSpeed(percent)));
+			String situation = "forward at " + percent + "% sprint speed";
+			double factor = percent / 100.0;
+			checkScaled(arena.move(situation, SPEED_TICKS, options -> options.keyUp), vanillaRun, factor,
+					"running " + situation);
+			checkScaled(arena.sprintJump(situation, options -> options.keyUp), vanillaJump, factor,
+					"sprint jumping " + situation);
+		}
+
+		enableOnly(context, Toggle.SPRINT_SPEED);
+		checkScaled(arena.move("forward without sprinting with custom sprint speed", SPEED_TICKS, options -> options.keyUp),
+				vanillaWalk, 1.0, "walking without sprinting with custom sprint speed");
+		enableOnly(context, Toggle.FORCE_SPRINT, Toggle.SPRINT_SPEED);
+		configure(context, config -> config.set(Toggle.ENABLED, false));
+		checkScaled(arena.move("forward with the sprint key while the mod is off", SPEED_TICKS, options -> options.keyUp,
+				options -> options.keySprint), vanillaRun, 1.0, "sprinting with the sprint key while the mod is off");
+
+		configure(context, config -> config.setSprintSpeed(SprintSpeed.DEFAULT));
+		enableOnly(context, Toggle.FORCE_SPRINT);
+	}
+
+	/**
+	 * Checks that {@code actual} moved as far horizontally as {@code vanilla} multiplied by {@code factor}, and as far
+	 * vertically as {@code vanilla}.
+	 */
+	private static void checkScaled(final Vec3 actual, final Vec3 vanilla, final double factor, final String situation) {
+		double tolerance = MAX_SPEED_RATIO_ERROR * Math.max(1.0, vanilla.horizontalDistance() * Math.abs(factor));
+		boolean scaled = Math.abs(actual.x - vanilla.x * factor) <= tolerance
+				&& Math.abs(actual.z - vanilla.z * factor) <= tolerance
+				&& Math.abs(actual.y - vanilla.y) <= MAX_SPEED_RATIO_ERROR;
+		LOGGER.info("Speed ratio {}: {} (expected {})", situation,
+				vanilla.z != 0 ? actual.z / vanilla.z : Double.NaN, factor);
+		check(scaled, situation + " should move " + factor + " times as far as vanilla, which moved " + vanilla
+				+ ", but moved " + actual);
+	}
+
+	/**
 	 * Runs forward until sprinting, stops, and returns whether the player is still sprinting after standing still.
 	 */
 	private static boolean sprintsAfterStopping(final ClientGameTestContext context, final Arena arena) {
@@ -407,6 +480,7 @@ public final class SprintClientGameTest implements FabricClientGameTest {
 		arena.checkDoesNotSprint("walking forward in OneConfig mode with OneConfig's force sprint off",
 				options -> options.keyUp);
 		pressToggleKey(context, Toggle.FORCE_SPRINT);
+		checkOneConfigSprintSpeed(context, arena);
 		pressToggleKey(context, Toggle.ENABLED);
 		check(!oneConfig(context, Toggle.ENABLED), "in OneConfig mode the main toggle key should turn OneConfig's toggle off");
 		checkSavedOneConfig(context, Toggle.ENABLED, false);
@@ -435,6 +509,39 @@ public final class SprintClientGameTest implements FabricClientGameTest {
 		}
 	}
 
+	/**
+	 * In OneConfig mode, OneConfig's sprint speed applies while OneConfig's feature is on, leaves the custom sprint
+	 * speed alone, and is saved to OneConfig's file right away.
+	 */
+	private static void checkOneConfigSprintSpeed(final ClientGameTestContext context, final Arena arena) {
+		SprintSpeed custom = context.computeOnClient(client -> SprintClient.config().sprintSpeed());
+		Vec3 vanillaRun = arena.move("forward in OneConfig mode at vanilla's sprint speed", SPEED_TICKS,
+				options -> options.keyUp);
+		// OneConfig keeps speeds outside the slider's range, which its number box allows, and those that need rounding.
+		for (double percent : ONECONFIG_KEPT_SPRINT_SPEEDS) {
+			setOneConfigSprintSpeed(context, new SprintSpeed(percent));
+		}
+		setOneConfigSprintSpeed(context, new SprintSpeed(ONECONFIG_SPRINT_SPEED));
+		pressToggleKey(context, Toggle.SPRINT_SPEED);
+		check(oneConfig(context, Toggle.SPRINT_SPEED), "in OneConfig mode the key should turn on OneConfig's sprint speed");
+		checkScaled(arena.move("forward in OneConfig mode at OneConfig's sprint speed", SPEED_TICKS,
+				options -> options.keyUp), vanillaRun, ONECONFIG_SPRINT_SPEED / 100.0, "running at OneConfig's sprint speed");
+		check(context.computeOnClient(client -> SprintClient.config().sprintSpeed()).equals(custom),
+				"OneConfig's sprint speed should leave the custom one alone");
+		pressToggleKey(context, Toggle.SPRINT_SPEED);
+		context.runOnClient(client -> OneConfigBridge.settings().orElseThrow().setSprintSpeed(SprintSpeed.DEFAULT));
+	}
+
+	/** Sets OneConfig's sprint speed and checks that OneConfig holds and saves exactly that speed. */
+	private static void setOneConfigSprintSpeed(final ClientGameTestContext context, final SprintSpeed speed) {
+		context.runOnClient(client -> OneConfigBridge.settings().orElseThrow().setSprintSpeed(speed));
+		SprintSpeed held = context.computeOnClient(client -> OneConfigBridge.settings().orElseThrow().sprintSpeed());
+		check(held.equals(speed), "OneConfig should hold the sprint speed " + speed.format() + ", but holds "
+				+ held.format());
+		checkSavedOneConfig(context, OneConfigBridge.SPRINT_SPEED_PROPERTY + " = " + speed.format(), object ->
+				new SprintSpeed(object.get(OneConfigBridge.SPRINT_SPEED_PROPERTY).getAsDouble()).equals(speed));
+	}
+
 	/** Opens OneConfig's mod list, takes a screenshot of it, and closes it again. */
 	private static Path screenshotOneConfigList(final ClientGameTestContext context, final String state) {
 		context.runOnClient(client -> OneConfigScreens.openModList());
@@ -453,15 +560,23 @@ public final class SprintClientGameTest implements FabricClientGameTest {
 	 */
 	private static void checkSavedOneConfig(final ClientGameTestContext context, final Toggle toggle,
 			final boolean value) {
-		Path file = FabricLoader.getInstance().getConfigDir().resolve(OneConfigBridge.CONFIG_FILE_NAME);
 		String property = OneConfigBridge.property(toggle);
-		Predicate<JsonObject> saved = object -> object.get(property).getAsBoolean() == value;
+		checkSavedOneConfig(context, property + " = " + value, object -> object.get(property).getAsBoolean() == value);
+	}
+
+	/**
+	 * Waits until OneConfig's file holds what {@code saved} expects, and fails if it does not within
+	 * {@link #ONECONFIG_SAVE_TICKS}.
+	 */
+	private static void checkSavedOneConfig(final ClientGameTestContext context, final String expected,
+			final Predicate<JsonObject> saved) {
+		Path file = FabricLoader.getInstance().getConfigDir().resolve(OneConfigBridge.CONFIG_FILE_NAME);
 		boolean matches = savedOneConfigMatches(file, saved);
 		for (int tick = 0; !matches && tick < ONECONFIG_SAVE_TICKS; tick++) {
 			context.waitTick();
 			matches = savedOneConfigMatches(file, saved);
 		}
-		check(matches, "OneConfig should save " + property + " = " + value + " to " + file.getFileName()
+		check(matches, "OneConfig should save " + expected + " to " + file.getFileName()
 				+ ", but it holds " + savedOneConfig(file));
 	}
 
